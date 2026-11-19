@@ -28,6 +28,10 @@ npm run build && npm run preview   # http://localhost:4173, fully offline
 
 Open it full-screen in a kiosk browser. Shift-click the "Leaderboard" title to export the board as CSV or reset it.
 
+## How the stats work
+
+See [docs/data.md](docs/data.md) for where the data comes from (GRID), how `generated/stats.json` is built, and how win rates, draft scores and win chances are calculated.
+
 ## Data license
 
 Never commit GRID data or anything built from it (`generated/`, `stats.json`, caches, databases). Run `npm run check-data` before pushing. See [CLAUDE.md](CLAUDE.md).

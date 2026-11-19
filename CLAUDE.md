@@ -61,6 +61,8 @@ Node: 20.19+ works (zstd via the `fzstd` fallback). Node 22.15+/24 decompresses 
 
 ## Scoring and tuning
 
+Full explanation for humans: [docs/data.md](docs/data.md). Keep it in sync when you change the pipeline, `StatsIndex` options or scoring weights.
+
 - Knobs live in `DEFAULT_STATS_OPTIONS` (`shared/stats.ts`) and `DEFAULT_WEIGHTS` (`shared/scoring.ts`).
 - Champion win rate = two-level shrinkage: patch window → that champion's all-patch rate in the lane (k=40) → 50% (k=100). Without this, greedy AIs pick 5–7-game flukes.
 - Matchups and synergy are sparse, so they also use patches before the window at weight 0.3.

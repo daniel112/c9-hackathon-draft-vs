@@ -1,0 +1,192 @@
+# Data and stats
+
+How Draft VS gets its numbers: where the data comes from, how `stats.json` is built, and how the game turns it into win rates, draft scores and win chances.
+
+> **License:** all match data comes from GRID and is licensed for this hackathon only. Never commit the raw data or anything built from it (`generated/`, `stats.json`, `apps/booth/dist/`). See [CLAUDE.md](../CLAUDE.md#-data-license-rules-most-important).
+
+## At a glance
+
+```
+GRID data repo (sibling folder)          draft-vs
+──────────────────────────────           ─────────────────────────────────────────────
+meta/games.csv      ┐                    packages/pipeline      generated/stats.json
+meta/rosters.csv    ├──  npm run stats ─►  build-stats.ts  ────►  (counts only, ~3.5 MB)
+meta/characters.csv │                      lanes.ts                     │
+lol/events_*.zst    ┘                      zstd-lines.ts                │
+                                                                       ▼
+                                         apps/booth  ── fetch /stats.json ─► StatsIndex
+                                                                              (packages/shared)
+                                                                              win rates, scores,
+                                                                              AI, simulation
+```
+
+1. **Build time** (`npm run stats`): read GRID files, count games and wins, write `generated/stats.json`.
+2. **Run time** (the game): load `stats.json` once, then do all smoothing, patch weighting and scoring in the browser.
+
+## Sources
+
+There is currently **one source: GRID**, via the hackathon data repo [`stl-hackathon-2026-grid-starter`](https://github.com/cloud9esports/stl-hackathon-2026-grid-starter). The pipeline reads it in place and never copies it.
+
+| File in the data repo | What we take from it |
+|---|---|
+| `meta/games.csv` | One row per game: `game_id`, `series_id`, `patch`, `finished`, `winner_team_id`, both teams and their sides |
+| `meta/rosters.csv` | One row per player per game: `team_id`, `side`, `player_id`, `character_id` |
+| `meta/characters.csv` | Champion names for `character_id` |
+| `lol/events_{seriesId}_grid.jsonl.zst` | Bans and pick order only. Taken from the last full game snapshot (`seriesState.games[].draftActions`) |
+
+**Location:** the `STL_DATA_DIR` environment variable, defaulting to `../stl-hackathon-2026-grid-starter` next to this repo. The data repo is only needed to *build* stats; the game runs from `stats.json` alone (see [What needs the data repo](#what-needs-the-data-repo)).
+
+**Coverage:** pro League of Legends from LCK, LEC, LTA North and South, and LCS, 2025–2026. After filtering, that's **1,720 games, 155 champions and 28 patches**.
+
+Not used yet, but available in the event files: gold and net worth over time, kills, objectives (drakes, Baron, towers), items and positions. These are the planned inputs for a data-driven simulation.
+
+## Building `stats.json`
+
+Code: [`packages/pipeline/src/build-stats.ts`](../packages/pipeline/src/build-stats.ts).
+
+```bash
+npm run stats                 # full build (~1 min first run, a few seconds after)
+npm run stats -- --meta-only  # skip the event files: no bans or first picks, takes seconds
+```
+
+### 1. Pick the games
+
+From `meta/games.csv`, keep League games that are `finished`, have a `patch` and have a winner. Then drop any game where a team doesn't have exactly 5 roster rows (17 team-games), or where both teams have the same side.
+
+Using `meta/games.csv` as the list of games also drops restarted or abandoned maps automatically. Those are rolled back in the feed and don't appear in the metadata.
+
+### 2. Work out lanes
+
+**The data has no lane column, and roster row order can't be trusted.** It matches top, jungle, mid, bot, support in early-2025 events, but from mid-2025 on, 45–100% of teams per event list players in another order. Code: [`lanes.ts`](../packages/pipeline/src/lanes.ts).
+
+1. Start by assuming row order is lane order.
+2. Count how often each champion and each player appears in each lane.
+3. For every team in every game, try all 120 ways to assign its 5 players to the 5 lanes. Keep the one that maximises
+   `Σ log P(lane | champion) + log P(lane | player)` (with Laplace smoothing).
+4. Recount from the new assignments and repeat until nothing changes. This takes about 5 passes.
+
+Players almost always stick to one role, so the player term locks in quickly. Spot checks give sensible results: Nami and Alistar are support only, Lucian and Ashe are bot, Rumble is top.
+
+### 3. Count results from `meta/`
+
+All values are raw **counts** (`games`, `wins`), stored per patch:
+
+| Table | One row per | Fields |
+|---|---|---|
+| `champLane` | champion × patch × lane | `games`, `wins` |
+| `laneMatchups` | lane × champion pair × patch (opposite teams, same lane) | `games`, `aWins` (pair stored with `a < b`) |
+| `synergy` | champion pair × patch (same team) | `games`, `wins` |
+| `sides` | blue / red | `games`, `wins` |
+| `gamesByPatch` | patch | game count |
+
+### 4. Bans and first picks from the event files
+
+For each series, [`zstd-lines.ts`](../packages/pipeline/src/zstd-lines.ts) streams the `.zst` file line by line. It uses Node's built-in zstd on Node 22.15+ and the `fzstd` library otherwise. The script keeps only the **last line that contains a game snapshot** and parses just that line. That snapshot lists every played game's `draftActions` in order (`type` ban or pick, plus the champion).
+
+From those it counts, per champion per patch, how many games it was banned in (`bans`) and how often it was the draft's first pick (`firstPicks`).
+
+Each series' extract is cached in `generated/cache/draft-{seriesId}.json`, so reruns skip files already processed. If the data repo changes, delete the cache files for the affected series, or the whole `cache/` folder.
+
+### 5. Output
+
+`generated/stats.json`, typed as `StatsFile` in [`packages/shared/src/types.ts`](../packages/shared/src/types.ts). Current size:
+
+| Field | Rows |
+|---|---:|
+| `champions` (id, name) | 155 |
+| `patches` (oldest → newest) | 28 |
+| `champLane` | 2,599 |
+| `laneMatchups` | 4,956 |
+| `synergy` | 20,577 |
+| `draft` (bans, firstPicks) | 2,458 |
+
+About 3.5 MB on disk and about 270 KB gzipped. Champions are keyed by GRID `character_id`, not by name.
+
+**Why store counts and not win rates?** Smoothing, patch windows and weights can then be tuned in the game code without rebuilding the stats.
+
+## Turning counts into numbers (run time)
+
+Code: `StatsIndex` in [`packages/shared/src/stats.ts`](../packages/shared/src/stats.ts). One index is built for each game's patch. That takes about 30k rows, so it's instant.
+
+### Patch window
+
+A single patch has only about 20–130 games, which is too few. So each game blends the chosen patch with the 4 patches before it, weighted:
+
+| Patch | chosen | −1 | −2 | −3 | −4 | older |
+|---|---:|---:|---:|---:|---:|---:|
+| Weight for champion stats and bans | 1 | 0.6 | 0.36 | 0.22 | 0.13 | 0 |
+| Weight for matchups and synergy | 1 | 0.6 | 0.36 | 0.22 | 0.13 | 0.3 |
+
+Matchups and synergy are pairs, so they're much sparser. They also draw on older patches at weight 0.3. Patches *after* the chosen one are never used.
+
+### Champion win rate (two-level smoothing)
+
+Small samples would otherwise produce fake stars, such as a champion going 5–0 in a lane on one patch. Each win rate is pulled toward a more reliable baseline:
+
+```
+prior     = (allWins + 0.5 × 100) / (allGames + 100)        all patches, this lane → pulled toward 50%
+winRate   = (windowWins + prior × 40) / (windowGames + 40)  patch window → pulled toward prior
+```
+
+A champion needs a lot of games to move far from its long-run rate, and that long-run rate needs a lot of games to move far from 50%.
+
+### Matchups and synergy
+
+`(wins + 0.5 × 30) / (games + 30)` over the weighted window. Pairs with no data come out at exactly 50%. Matchups are mirrored, so A vs B and B vs A always add up to 100%.
+
+### Pick rate, ban rate, role history
+
+- **Pick rate:** weighted games played ÷ weighted games in the window.
+- **Ban rate:** weighted bans ÷ weighted games in the window.
+- **Role history (`roleGames`):** a champion's games in a lane across *all* patches. Used for auto lane assignment, the off-role penalty, and keeping the AI to real roles (at least 10 games).
+- **Champion pool:** champions with any games or bans in the window, most played first.
+
+All of these settings are in `DEFAULT_STATS_OPTIONS`.
+
+## Draft score and win chance
+
+Code: [`packages/shared/src/scoring.ts`](../packages/shared/src/scoring.ts). Settings: `DEFAULT_WEIGHTS`.
+
+Points are `(winRate − 50%) × 100`, so a 53% win rate is worth +3 points. Each side's score:
+
+| Component | How it's calculated | Weight |
+|---|---|---:|
+| Champion strength | Σ over 5 lanes of points(champion's win rate in that lane), minus **4** for each champion with fewer than 10 all-time games in that lane | 1 |
+| Lane matchups | Σ over lanes where both sides have picked: points(my champion vs theirs) | 1 |
+| Team synergy | Σ over the 10 teammate pairs: points(pair win rate) | 0.3 |
+| Side advantage | ± points(blue side win rate) × 0.5. Blue wins 52.9%, so about +1.5 for blue and −1.5 for red | 1 |
+| **Draft score** | **50 + the sum of the above** | |
+
+Partial drafts score fine (empty lanes count 0), which is how the live score updates during the draft.
+
+**Win chance:** `P(blue wins) = 1 / (1 + e^(−(blueScore − redScore) / 20))`. A 20-point lead is about 73%.
+
+> **Calibration status:** these weights have only been tuned by having the AI levels play each other (hard beats normal about 65%, normal beats easy about 91%). They have **not** been checked against real pro drafts yet. Until then, treat the win percentages as illustrative.
+
+## Where else the stats are used
+
+- **AI** ([`ai.ts`](../packages/shared/src/ai.ts)) chooses from the 40 most-played available champions.
+  - Easy: random, weighted by pick and ban rate.
+  - Normal: picks whatever most improves its own score, with some randomness.
+  - Hard: picks whatever most improves the score *gap*, so it also counters you, and it bans your strongest options.
+- **Simulation** ([`sim.ts`](../packages/shared/src/sim.ts)) currently uses only the final win chance plus a seeded random roll. Its events (grubs, drakes, Baron and so on) follow a fixed script, not real data yet. Planned: champion gold curves and objective timings from the event files.
+- **Champion cards** show the windowed win rate, pick rate, a ▲/▼ matchup hint against the enemy already in that lane, and a "low data" tag when a champion has fewer than 10 weighted games.
+
+## What needs the data repo
+
+| Command | Needs the data repo? | Needs `generated/stats.json`? |
+|---|---|---|
+| `npm run stats` | **Yes.** It stops with `GRID data not found … Set STL_DATA_DIR` and leaves the existing file untouched | no (it creates it) |
+| `npm run dev` | no | **yes** |
+| `npm run build` / `preview` | no | **yes** (copied into `dist/`) |
+| `npm test` | no | no (uses made-up data) |
+
+The booth machine only needs the built `apps/booth/dist/` folder.
+
+## Adding another data source later
+
+Stats from any new source (for example solo-queue or other leagues) should:
+
+1. Map champions onto the same GRID `character_id`s.
+2. Produce **counts** in the same row shapes (`champLane`, `laneMatchups`, `synergy`, `draft`), so `StatsIndex` needs no changes. Keep a `source` field, or a separate file, if sources need to be weighted differently.
+3. Get an entry in the [Sources](#sources) table above, with its license terms.
