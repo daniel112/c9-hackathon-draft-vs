@@ -1,0 +1,21 @@
+{
+  "name": "draft-vs",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*", "apps/*"],
+  "engines": { "node": ">=20.19" },
+  "scripts": {
+    "stats": "npm run build-stats -w @draft-vs/pipeline",
+    "dev": "npm run dev -w @draft-vs/booth",
+    "build": "npm run build -w @draft-vs/booth",
+    "preview": "npm run preview -w @draft-vs/booth",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p packages/shared && tsc --noEmit -p packages/pipeline && tsc --noEmit -p apps/booth",
+    "check-data": "sh scripts/check-no-data.sh"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.43",
+    "typescript": "5.9.3",
+    "vitest": "2.1.9"
+  }
+}

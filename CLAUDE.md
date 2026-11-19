@@ -1,0 +1,75 @@
+# CLAUDE.md — Draft VS
+
+Booth mini game for the Sky's The Limit 2026 (Cloud9 x JetBrains) hackathon. A player drafts League of Legends champions against an AI or a friend. Each draft is scored from pro-match stats (GRID data), a short simulated game plays out, and the best draft score goes on a local leaderboard.
+
+## 🚫 Data license rules (most important)
+
+The GRID data is licensed **only for building this hackathon project, during the hackathon**. No redistribution and no commercial use.
+
+- **Never commit the data or anything derived from it.** That includes `.zst`, `.jsonl`, copies of `meta/*.csv`, `generated/` (where `stats.json` and caches go), SQLite/DuckDB files, and any extract. `.gitignore` covers these; don't weaken it.
+- Never `git add -A` / `git add .` blindly. Check `git diff --cached --name-only` and run `npm run check-data` before every commit. If data was committed, stop and tell the user instead of pushing.
+- The data lives in a sibling clone, `../stl-hackathon-2026-grid-starter`, overridden by the `STL_DATA_DIR` env var. Never copy it into this repo.
+- Never upload derived stats anywhere (no Firestore, no CDN, no public hosting of `stats.json`). Only leaderboard rows (nickname, score, time) may ever leave the machine.
+- Code, screenshots and aggregate results in docs/slides are fine to commit.
+
+## Product requirements
+
+- **Booth ready:** runs full-screen in a kiosk browser on one laptop, **fully offline** (no Wi-Fi).
+- **Easy onboarding:** nickname, then pick a mode, then you're drafting within ~10 s. Hints on every champion card.
+- **High replayability:** random patch and side per run, AI difficulties, daily challenge (planned), badges (planned).
+- **Clear loop:** Start → Draft (~2–3 min, timed picks) → Result + sim (~30 s) → Leaderboard → back to Start (an attract screen after idle).
+- **Extra:** live local leaderboard stored on the device (IndexedDB via Dexie). Optional later: a SQLite server for a second screen, and a Firestore mirror of leaderboard rows only.
+
+## Architecture (TypeScript end to end)
+
+```
+packages/shared/    Pure logic, no UI, no Node APIs: types, draft order, stats index, scoring, AI, sim, seeded RNG
+packages/pipeline/  Node script: reads GRID data → writes generated/stats.json (counts, not rates)
+apps/booth/         Vite + React app. Fetches /stats.json (served from generated/), Dexie leaderboard
+generated/          Pipeline output + per-series cache. Git-ignored.
+```
+
+- Shared code is consumed as TypeScript source (`exports` points at `src/index.ts`); no build step for packages.
+- Keep `packages/shared` free of DOM and Node imports so it runs in the browser, the pipeline and Vitest.
+
+## Commands
+
+```bash
+npm install          # uses public npm via the project .npmrc
+npm run stats        # build generated/stats.json from ../stl-hackathon-2026-grid-starter (STL_DATA_DIR to override)
+npm run stats -- --meta-only   # skip the event-file pass (fast, no bans)
+npm run dev          # booth app at http://localhost:5173
+npm run build && npm run preview   # production build, what the booth runs
+npm test             # Vitest (shared logic)
+npm run typecheck
+npm run check-data   # fails if any data file is tracked or staged
+```
+
+Node: 20.19+ works (zstd via the `fzstd` fallback). Node 22.15+/24 decompresses with built-in `zlib` and is faster; `.nvmrc` says 24.
+
+## Data facts (verified 2026-11-19 against the data repo)
+
+- 1,737 finished LoL games, 745 series, LCK / LEC / LTA / LCS, 2025–2026. 156 champions.
+- **Lanes are NOT in the data reliably.** `meta/rosters.csv` row order is lane order (Top, Jungle, Mid, Bot, Support) only in early-2025 events; from mid-2025 on, 45–100% of teams per event use another order. The pipeline infers lanes (`packages/pipeline/src/lanes.ts`): seed from slot order, then iterate choosing the best of 120 lane permutations per team using P(lane | champion) × P(lane | player). It converges in ~5 passes and gives clean roles (e.g. Nami/Alistar support only, Lucian/Ashe bot). Never trust raw slot order. 17 team-games don't have exactly 5 rows; skip them.
+- **Sample sizes are small.** Median ~57 games per champion; 58 champions have < 20. 29 patches with ~20–130 games each. So: smooth win rates toward 50% (`(wins + 0.5k) / (games + k)`, k ≈ 20) and use a weighted window of recent patches, never a single patch.
+- Blue side wins 52.8% (917 / 1,737).
+- Only count games listed in `meta/games.csv` with `finished == True` and a patch. That drops rolled-back/restarted games (`series-!started-game`) automatically.
+- Join on IDs (`character_id`, `team_id`, `game_id`), all strings; names can change. IDs are unique per `title` (`lol`/`val`).
+- Bans and pick order exist only in the event files: the last `seriesState.games[].draftActions` (`type` ban/pick, `drafter.id` team, `draftable.id/name` champion). Pro order: bans B R B R B R, picks B R R B B R, bans R B R B, picks R B B R.
+- Event files stream as zstd JSON Lines; each event's `seriesState` is a full snapshot (large). Never load a whole file into memory; never print whole envelopes.
+- Per-event gold (`netWorth`) and objectives are available for champion power curves (planned for the sim).
+
+## Scoring and tuning
+
+- Knobs live in `DEFAULT_STATS_OPTIONS` (`shared/stats.ts`) and `DEFAULT_WEIGHTS` (`shared/scoring.ts`).
+- Champion win rate = two-level shrinkage: patch window → that champion's all-patch rate in the lane (k=40) → 50% (k=100). Without this, greedy AIs pick 5–7-game flukes.
+- Matchups and synergy are sparse, so they also use patches before the window at weight 0.3.
+- Calibration so far is AI-vs-AI only (hard vs normal ≈ 65%, normal vs easy ≈ 91%). **Not yet done:** fit `winChanceScale` by scoring real pro drafts against their actual results. Until then, win percentages are illustrative.
+- Quick calibration: write a throwaway script in `packages/pipeline/src/` that plays AI-vs-AI drafts with `aiMove` and averages `scoreDraft`; run it with `npx tsx`, then delete it.
+
+## Conventions
+
+- **Stats file stores counts (`games`, `wins`), not percentages.** Smoothing, patch windows and weights are applied at runtime in `StatsIndex`, so tuning never needs a pipeline rerun.
+- Key champions by GRID `character_id`; names/tags live in a lookup.
+- All randomness goes through the seeded RNG in `shared/rng.ts` so any game can be replayed from its seed.
+- Leaderboard writes are wrapped in try/catch; the game must still work if IndexedDB is unavailable.

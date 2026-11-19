@@ -1,0 +1,17 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.DS_Store
+
+# Sky's The Limit 2026 hackathon data: licensed, must not be committed
+stl-hackathon-2026-grid-starter/
+*.zst
+*.jsonl
+# Anything derived from the data (stats, caches, extracts, local DBs)
+generated/
+*.parquet
+*.sqlite
+*.sqlite-*
+*.db
+*.duckdb
+*.csv

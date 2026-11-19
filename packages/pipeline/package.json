@@ -1,0 +1,16 @@
+{
+  "name": "@draft-vs/pipeline",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build-stats": "tsx src/build-stats.ts"
+  },
+  "dependencies": {
+    "@draft-vs/shared": "*",
+    "csv-parse": "5.6.0",
+    "fzstd": "0.1.1"
+  },
+  "devDependencies": {
+    "tsx": "4.23.15"
+  }
+}

@@ -1,0 +1,108 @@
+:root {
+  --bg: #0b1020;
+  --panel: #151c33;
+  --line: #2a3557;
+  --text: #e8ecf7;
+  --muted: #8b95b3;
+  --blue: #4c9bff;
+  --red: #ff5c5c;
+  --accent: #00c2ff;
+  --good: #3ddc84;
+  --bad: #ff7a7a;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); min-height: 100vh; }
+button, input { font: inherit; color: inherit; }
+button { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+button:disabled { opacity: 0.4; cursor: default; }
+button.active { border-color: var(--accent); background: #10314a; }
+button.primary { background: var(--accent); color: #001018; border: none; font-weight: 700; }
+button.big { font-size: 1.25rem; padding: 14px 28px; }
+button.link { background: none; border: none; color: var(--muted); }
+input { background: #0e1428; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; width: 100%; }
+h1, h2, h3 { margin: 0 0 12px; }
+.muted { color: var(--muted); }
+.blue { color: var(--blue); }
+.red { color: var(--red); }
+.good { color: var(--good); }
+.bad { color: var(--bad); }
+.center { display: grid; place-items: center; min-height: 100vh; font-size: 1.4rem; }
+.error { color: var(--bad); padding: 16px; text-align: center; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+.app { max-width: 1400px; margin: 0 auto; padding: 16px; }
+
+/* Start */
+.start { display: grid; gap: 20px; justify-items: center; padding-top: 6vh; }
+.start h1 { font-size: clamp(3rem, 9vw, 6rem); letter-spacing: 0.08em; margin: 0; }
+.accent { color: var(--accent); }
+.tagline { color: var(--muted); margin: 0; text-align: center; }
+.start .panel { width: min(640px, 100%); display: grid; gap: 16px; }
+.start label { display: grid; gap: 6px; color: var(--muted); }
+.modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.mode { display: grid; gap: 4px; text-align: left; padding: 12px; }
+.mode small { color: var(--muted); }
+.mini-board ol { margin: 0; padding-left: 22px; }
+.mini-board li { display: flex; justify-content: space-between; padding: 4px 0; }
+
+/* Draft */
+.draft-head { display: flex; align-items: center; gap: 16px; justify-content: space-between; margin-bottom: 12px; }
+.turn { font-size: 1.2rem; padding: 8px 16px; border-radius: 8px; background: var(--panel); }
+.turn.blue { box-shadow: inset 4px 0 var(--blue); }
+.turn.red { box-shadow: inset 4px 0 var(--red); }
+.timer { margin-left: 12px; font-variant-numeric: tabular-nums; color: var(--accent); }
+.timer.low { color: var(--bad); }
+.thinking { margin-left: 12px; color: var(--muted); }
+.draft-body { display: grid; grid-template-columns: 220px 1fr 220px; gap: 12px; }
+.team { background: var(--panel); border-radius: 12px; padding: 14px; border-top: 4px solid; }
+.team.blue { border-color: var(--blue); }
+.team.red { border-color: var(--red); }
+.live-score { color: var(--muted); margin-bottom: 10px; }
+.live-score b { color: var(--text); font-size: 1.3rem; }
+.picks { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 6px; }
+.picks li { display: flex; justify-content: space-between; padding: 8px; border: 1px dashed var(--line); border-radius: 6px; }
+.picks li.filled { border-style: solid; }
+.lane { text-transform: capitalize; color: var(--muted); }
+.bans span { display: inline-block; margin: 2px; padding: 2px 6px; border-radius: 4px; background: #2a1520; text-decoration: line-through; }
+.pool-tools { display: grid; gap: 8px; margin-bottom: 10px; }
+.lanes { display: flex; flex-wrap: wrap; gap: 6px; }
+.lanes button { text-transform: capitalize; padding: 6px 10px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; max-height: 70vh; overflow-y: auto; }
+.champ { position: relative; display: grid; gap: 2px; justify-items: center; padding: 8px 4px; }
+.champ.taken { filter: grayscale(1); }
+.avatar { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: #24304f; font-weight: 700; }
+.cname { font-weight: 600; font-size: 0.9rem; text-align: center; }
+.cstats, .chint { font-size: 0.72rem; color: var(--muted); }
+.lowconf { position: absolute; top: 4px; right: 4px; font-size: 0.6rem; color: #f5c451; }
+
+/* Result */
+.result h1 { text-align: center; }
+.result-body { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.breakdown { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+.breakdown td, .breakdown th { padding: 8px; border-bottom: 1px solid var(--line); text-align: right; }
+.breakdown td:first-child { text-align: left; }
+.breakdown tr.total td { font-weight: 700; font-size: 1.2rem; border-bottom: none; }
+.winbar { height: 14px; background: var(--red); border-radius: 7px; overflow: hidden; }
+.blue-fill { height: 100%; background: var(--blue); transition: width 0.8s; }
+.ticker ol { list-style: none; padding: 0; margin: 0; max-height: 50vh; overflow-y: auto; display: grid; gap: 4px; }
+.ticker li { padding: 4px 8px; border-left: 3px solid; }
+.ticker li.blue { border-color: var(--blue); }
+.ticker li.red { border-color: var(--red); }
+.min { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 6px; }
+.banner { margin-top: 12px; padding: 14px; border-radius: 8px; font-size: 1.2rem; font-weight: 700; text-align: center; }
+.banner.blue { background: #10284a; color: var(--blue); }
+.banner.red { background: #3a1418; color: var(--red); }
+.actions { display: flex; gap: 12px; justify-content: center; margin-top: 20px; }
+
+/* Leaderboard */
+.board { display: grid; gap: 14px; justify-items: center; }
+.board table { width: 100%; border-collapse: collapse; }
+.board td, .board th { padding: 10px; text-align: left; border-bottom: 1px solid var(--line); }
+.board .champs { color: var(--muted); font-size: 0.85rem; }
+.tabs { display: flex; gap: 8px; }
+
+@media (max-width: 900px) {
+  .draft-body, .result-body { grid-template-columns: 1fr; }
+}

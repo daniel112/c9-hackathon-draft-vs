@@ -1,0 +1,123 @@
+/** GRID character_id (string). Names are display-only. */
+export type ChampId = string;
+export type Side = "blue" | "red";
+export const LANES = ["top", "jungle", "mid", "bot", "support"] as const;
+export type Lane = (typeof LANES)[number];
+
+// ---------- stats.json (written by the pipeline, read by the app) ----------
+
+export interface ChampionInfo {
+  id: ChampId;
+  name: string;
+}
+
+/** One champion in one lane on one patch. */
+export interface ChampLaneRow {
+  champ: ChampId;
+  patch: string;
+  lane: Lane;
+  games: number;
+  wins: number;
+}
+
+/** Same lane, opposite teams. Always stored with a < b (string order); aWins = wins for a. */
+export interface LaneMatchupRow {
+  lane: Lane;
+  a: ChampId;
+  b: ChampId;
+  patch: string;
+  games: number;
+  aWins: number;
+}
+
+/** Two champions on the same team, a < b. */
+export interface SynergyRow {
+  a: ChampId;
+  b: ChampId;
+  patch: string;
+  games: number;
+  wins: number;
+}
+
+/** From event files (draftActions). Optional: missing when the pipeline runs with --meta-only. */
+export interface DraftRow {
+  champ: ChampId;
+  patch: string;
+  /** games this champion was banned in */
+  bans: number;
+  /** times it was the first pick of the draft */
+  firstPicks: number;
+}
+
+export interface StatsFile {
+  version: 1;
+  generatedAt: string;
+  /** Sorted oldest → newest. */
+  patches: string[];
+  /** Finished games per patch. */
+  gamesByPatch: Record<string, number>;
+  totalGames: number;
+  sides: Record<Side, { games: number; wins: number }>;
+  champions: ChampionInfo[];
+  champLane: ChampLaneRow[];
+  laneMatchups: LaneMatchupRow[];
+  synergy: SynergyRow[];
+  draft: DraftRow[];
+}
+
+// ---------- draft ----------
+
+export type DraftActionType = "ban" | "pick";
+
+export interface DraftStep {
+  index: number;
+  side: Side;
+  type: DraftActionType;
+}
+
+export interface TeamDraft {
+  bans: ChampId[];
+  /** champion per lane; undefined until filled */
+  picks: Partial<Record<Lane, ChampId>>;
+}
+
+export interface DraftState {
+  patch: string;
+  /** which side the human (player 1) controls */
+  playerSide: Side;
+  step: number;
+  teams: Record<Side, TeamDraft>;
+  /** champions no longer available (picked or banned by anyone) */
+  taken: ChampId[];
+}
+
+// ---------- scoring & sim ----------
+
+export interface ScoreBreakdown {
+  champStrength: number;
+  laneMatchups: number;
+  synergy: number;
+  side: number;
+  total: number;
+}
+
+export interface DraftResult {
+  blue: ScoreBreakdown;
+  red: ScoreBreakdown;
+  /** P(blue wins) from the score gap */
+  blueWinChance: number;
+}
+
+export interface SimEvent {
+  minute: number;
+  side: Side;
+  text: string;
+}
+
+export interface SimResult {
+  seed: number;
+  winner: Side;
+  durationMin: number;
+  events: SimEvent[];
+  kills: Record<Side, number>;
+}
