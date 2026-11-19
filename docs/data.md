@@ -27,6 +27,8 @@ lol/events_*.zst    ┘                      zstd-lines.ts                │
 
 There is currently **one source: GRID**, via the hackathon data repo [`stl-hackathon-2026-grid-starter`](https://github.com/cloud9esports/stl-hackathon-2026-grid-starter). The pipeline reads it in place and never copies it.
 
+**Getting it:** follow the data repo's [Quick start](https://github.com/cloud9esports/stl-hackathon-2026-grid-starter#quick-start) and clone it next to this repo. Only the `lol/` and `meta/` folders are needed, so a sparse checkout (`git sparse-checkout set lol meta`) works. See [README → Setup](../README.md#setup).
+
 | File in the data repo | What we take from it |
 |---|---|
 | `meta/games.csv` | One row per game: `game_id`, `series_id`, `patch`, `finished`, `winner_team_id`, both teams and their sides |

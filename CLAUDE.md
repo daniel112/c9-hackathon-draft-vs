@@ -8,7 +8,7 @@ The GRID data is licensed **only for building this hackathon project, during the
 
 - **Never commit the data or anything derived from it.** That includes `.zst`, `.jsonl`, copies of `meta/*.csv`, `generated/` (where `stats.json` and caches go), SQLite/DuckDB files, and any extract. `.gitignore` covers these; don't weaken it.
 - Never `git add -A` / `git add .` blindly. Check `git diff --cached --name-only` and run `npm run check-data` before every commit. If data was committed, stop and tell the user instead of pushing.
-- The data lives in a sibling clone, `../stl-hackathon-2026-grid-starter`, overridden by the `STL_DATA_DIR` env var. Never copy it into this repo.
+- The data lives in a sibling clone, `../stl-hackathon-2026-grid-starter`, overridden by the `STL_DATA_DIR` env var. Never copy it into this repo. Source and clone steps: https://github.com/cloud9esports/stl-hackathon-2026-grid-starter#quick-start (only `lol/` and `meta/` are needed; see README → Setup).
 - Never upload derived stats anywhere (no Firestore, no CDN, no public hosting of `stats.json`). Only leaderboard rows (nickname, score, time) may ever leave the machine.
 - Code, screenshots and aggregate results in docs/slides are fine to commit.
 
