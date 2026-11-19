@@ -36,6 +36,7 @@ generated/          Pipeline output + per-series cache. Git-ignored.
 
 - **shadcn/ui** (style `radix-nova`, Tailwind v4, lucide icons, Geist font bundled from npm so it works offline). Components live in `src/components/ui/` and are ours to edit. Add more with `npx shadcn@4.23.0 add <name>` from `apps/booth`, then pin any new dependency to an exact version.
 - **Cloud9 palette** in `src/index.css`: C9 Blue `#00aeef` (primary), White `#ffffff`, Grey `#b3b3b3` (muted text), Black `#000000` (background; cards are black with a little white mixed in). Dark only (`<html class="dark">`). Use the tokens (`bg-primary`, `text-muted-foreground`, `text-blue-side`, `text-red-side`, `text-good`, `text-bad`), never raw hex in components. Red side and good/bad hints are the only off-palette colours, because League needs a red side.
+- **Champion icons**: `<ChampionIcon id name className="size-…" />` (`src/components/ChampionIcon.tsx`) loads `/icons/{championId}.png`, falling back to initials. Files come from `npm run icons` (`packages/pipeline/src/icons.ts`, Data Dragon) into `generated/icons/`; the Vite plugin serves them in dev and copies them into `dist/`. They're Riot artwork: never commit them or move them out of `generated/`.
 - **Routes** (react-router 7, `BrowserRouter`): `/` start, `/draft`, `/result`, `/leaderboard`, so browser back/forward works. Draft → result uses `replace` (back from a result goes to start, not into a finished draft), and so does "Play again". Reloading `/draft` or `/result` goes to `/` because game state is in memory. A result is saved to the leaderboard once per seed, even if revisited.
 
 ## Commands
@@ -48,6 +49,7 @@ npm run dev          # booth app at http://localhost:5173
 npm run build && npm run preview   # production build, what the booth runs
 npm test             # Vitest (shared logic)
 npm run typecheck
+npm run icons        # download missing champion icons into generated/icons (also runs at the end of `npm run stats`)
 npm run check-data   # fails if any data file or .env is tracked or staged
 npm run crawl-soloq -- --region na   # Riot API → generated/soloq/{platform}/matches.jsonl (needs RIOT_API_KEY in .env)
 npm run stats-soloq -- --region na   # → generated/stats-soloq-{platform}.json
@@ -80,6 +82,14 @@ Node: 20.19+ works (zstd via the `fzstd` fallback). Node 22.15+/24 decompresses 
 - Bans and pick order exist only in the event files: the last `seriesState.games[].draftActions` (`type` ban/pick, `drafter.id` team, `draftable.id/name` champion). Pro order: bans B R B R B R, picks B R R B B R, bans R B R B, picks R B B R.
 - Event files stream as zstd JSON Lines; each event's `seriesState` is a full snapshot (large). Never load a whole file into memory; never print whole envelopes.
 - Per-event gold (`netWorth`) and objectives are available for champion power curves (planned for the sim).
+
+## Game rules
+
+Full rules for humans: [docs/game-rules.md](docs/game-rules.md). Keep it in sync with the code.
+
+- **No lanes during the draft.** `TeamDraft.order` is the pick order; `TeamDraft.picks` (lane → champion) is a hidden best-fit assignment (`autoLanes` in `shared/lanes.ts`) used for scoring and the AI. Apply picks with `pickChampion`, not `applyAction`, so lanes are re-fitted.
+- **Trading phase** (`shared/trading.ts`): 60 s after the last pick, trades (swaps within one team) allowed until 20 s remain (`TRADE_PHASE_SECONDS`, `TRADE_LOCK_SECONDS`). AI trades with `aiTrade`. In vs Friend both panels are live, each with its own Lock in.
+- Lane icons are Riot's position icons, downloaded by `npm run icons` to `generated/icons/lane-*.png` (`LaneIcon` component, shown white).
 
 ## Scoring and tuning
 

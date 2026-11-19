@@ -6,6 +6,7 @@
   "engines": { "node": ">=20.19" },
   "scripts": {
     "stats": "npm run build-stats -w @draft-vs/pipeline --",
+    "icons": "npm run fetch-icons -w @draft-vs/pipeline",
     "crawl-soloq": "npm run crawl-soloq -w @draft-vs/pipeline --",
     "stats-soloq": "npm run build-soloq-stats -w @draft-vs/pipeline --",
     "dev": "npm run dev -w @draft-vs/booth",

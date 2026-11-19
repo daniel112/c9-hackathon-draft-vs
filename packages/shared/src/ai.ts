@@ -1,14 +1,15 @@
 import type { ChampId, DraftState, Lane } from "./types";
-import { applyAction, currentStep, openLanes } from "./draft";
+import { currentStep, openLanes } from "./draft";
+import { pickChampion } from "./lanes";
 import { scoreDraft, scoreTeam } from "./scoring";
 import type { StatsIndex } from "./stats";
 import type { Rng } from "./rng";
 
 export type AiLevel = "easy" | "normal" | "hard";
 
+/** Picks have no lane in pro draft; apply with pickChampion. */
 export interface AiMove {
   champ: ChampId;
-  lane?: Lane;
 }
 
 /** How many of the most-played available champions the AI considers (keeps it fast and "pro-like"). */
@@ -46,28 +47,28 @@ export function aiMove(idx: StatsIndex, d: DraftState, level: AiLevel, rng: Rng)
   if (level === "easy") {
     // Prefer champions that actually play an open lane.
     const fits = top.filter((c) => open.some((l) => idx.roleGames(c, l) >= MIN_ROLE_GAMES));
-    const champ = rng.weighted(fits.length ? fits : top, (c) => idx.pickRate(c) + 0.01);
-    return { champ, lane: idx.bestLane(champ, open) };
+    return { champ: rng.weighted(fits.length ? fits : top, (c) => idx.pickRate(c) + 0.01) };
   }
 
-  let best: AiMove = { champ: top[0]!, lane: open[0] };
+  let best: AiMove = { champ: top[0]! };
   let bestValue = -Infinity;
   for (const champ of top) {
-    for (const lane of open) {
-      if (idx.roleGames(champ, lane) < MIN_ROLE_GAMES) continue;
-      const next = applyAction(d, champ, lane);
-      const v =
-        level === "hard"
-          ? (() => {
-              const r = scoreDraft(idx, next);
-              return r[side].total - r[enemy].total;
-            })()
-          : scoreTeam(idx, side, next.teams[side], next.teams[enemy]).total;
-      const noisy = v + rng.next() * (level === "hard" ? 0.3 : 10);
-      if (noisy > bestValue) {
-        bestValue = noisy;
-        best = { champ, lane };
-      }
+    if (!open.some((l) => idx.roleGames(champ, l) >= MIN_ROLE_GAMES)) continue;
+    const next = pickChampion(idx, d, champ);
+    // Skip picks that would leave a champion in a lane pros don't play it in.
+    const lane = (Object.entries(next.teams[side].picks) as [Lane, ChampId][]).find(([, c]) => c === champ)?.[0];
+    if (!lane || idx.roleGames(champ, lane) < MIN_ROLE_GAMES) continue;
+    const v =
+      level === "hard"
+        ? (() => {
+            const r = scoreDraft(idx, next);
+            return r[side].total - r[enemy].total;
+          })()
+        : scoreTeam(idx, side, next.teams[side], next.teams[enemy]).total;
+    const noisy = v + rng.next() * (level === "hard" ? 0.3 : 10);
+    if (noisy > bestValue) {
+      bestValue = noisy;
+      best = { champ };
     }
   }
   return best;

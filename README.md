@@ -26,11 +26,13 @@ git sparse-checkout set lol meta
 
 ```bash
 npm install
-npm run stats      # writes generated/stats.json (git-ignored)
+npm run stats      # writes generated/stats.json and downloads champion icons (both git-ignored)
 npm run dev        # http://localhost:5173
 ```
 
 To point at the data somewhere else, set `STL_DATA_DIR=/path/to/stl-hackathon-2026-grid-starter`.
+
+Champion icons are Riot's official squares from Data Dragon, downloaded once into `generated/icons/` and bundled into the build, so the booth needs no internet. `npm run stats` fetches them; `npm run icons` does it on its own (only missing ones). Without icons the app shows initials.
 
 ## Booth mode
 
@@ -57,6 +59,10 @@ npm run stats-soloq -- --region euw                  # → generated/stats-soloq
 ```
 
 Run `npm run crawl-soloq -- --help` for all options. Crawls can be stopped and resumed at any time. With a development key expect about 2,000 matches an hour. The game doesn't read the solo queue file yet. See [docs/data.md](docs/data.md#source-2-riot-api-ranked-solo-queue-diamond).
+
+## How a game works
+
+Ban and pick in pro draft order (no lanes during the draft), then a 60-second trading phase to swap champions between lanes, then the result. Full rules: [docs/game-rules.md](docs/game-rules.md).
 
 ## How the stats work
 

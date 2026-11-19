@@ -19,7 +19,7 @@ export function newDraft(patch: string, playerSide: Side): DraftState {
     patch,
     playerSide,
     step: 0,
-    teams: { blue: { bans: [], picks: {} }, red: { bans: [], picks: {} } },
+    teams: { blue: { bans: [], order: [], picks: {} }, red: { bans: [], order: [], picks: {} } },
     taken: [],
   };
 }
@@ -29,7 +29,10 @@ export const isDraftDone = (d: DraftState) => d.step >= DRAFT_ORDER.length;
 export const openLanes = (d: DraftState, side: Side): Lane[] =>
   LANES.filter((l) => d.teams[side].picks[l] === undefined);
 
-/** Apply the current step. For picks, `lane` must be an open lane of that side. Returns a new state. */
+/**
+ * Apply the current step. Picks have no lane in pro draft: the champion is added to the team's pick order
+ * and put in `lane` (or the first open lane) provisionally. Use pickChampion (lanes.ts) to also re-fit lanes.
+ */
 export function applyAction(d: DraftState, champ: ChampId, lane?: Lane): DraftState {
   const step = currentStep(d);
   if (!step) throw new Error("draft is finished");
@@ -39,8 +42,9 @@ export function applyAction(d: DraftState, champ: ChampId, lane?: Lane): DraftSt
     step.type === "ban"
       ? { ...team, bans: [...team.bans, champ] }
       : (() => {
-          if (!lane || team.picks[lane] !== undefined) throw new Error(`lane ${lane} not open`);
-          return { ...team, picks: { ...team.picks, [lane]: champ } };
+          const target = lane ?? LANES.find((l) => team.picks[l] === undefined);
+          if (!target || team.picks[target] !== undefined) throw new Error(`lane ${target} not open`);
+          return { ...team, order: [...team.order, champ], picks: { ...team.picks, [target]: champ } };
         })();
   return {
     ...d,
