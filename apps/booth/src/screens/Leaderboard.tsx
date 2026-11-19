@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import type { ChampionInfo } from "@draft-vs/shared";
 import { ArrowLeft } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -6,10 +7,13 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+import { ChampionIcon } from "../components/ChampionIcon";
 import { clearLeaderboard, exportCsv, useLeaderboard, type Range } from "../lib/leaderboard";
 
-export function Leaderboard(props: { onBack: () => void }) {
+export function Leaderboard(props: { onBack: () => void; champions: ChampionInfo[] }) {
   const [range, setRange] = useState<Range>("today");
+  // Entries store champion names; map back to ids for icons.
+  const idByName = useMemo(() => new Map(props.champions.map((c) => [c.name, c.id])), [props.champions]);
   const rows = useLeaderboard(20, range);
 
   // Hidden admin: Shift+click the title to export or reset.
@@ -75,7 +79,13 @@ export function Leaderboard(props: { onBack: () => void }) {
                   </TableCell>
                   <TableCell className="capitalize">{r.mode}</TableCell>
                   <TableCell className="tabular-nums">{r.patch}</TableCell>
-                  <TableCell className="max-w-[340px] truncate text-sm text-muted-foreground">{r.champions.join(" / ")}</TableCell>
+                  <TableCell>
+                    <div className="flex gap-1" title={r.champions.join(" / ")}>
+                      {r.champions.map((name, j) => (
+                        <ChampionIcon key={j} id={idByName.get(name)} name={name} className="size-8" />
+                      ))}
+                    </div>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>

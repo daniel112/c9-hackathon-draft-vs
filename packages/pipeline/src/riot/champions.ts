@@ -23,6 +23,8 @@ export interface DDragonChampions {
   version: string;
   /** Riot numeric key → display name */
   names: Record<string, string>;
+  /** Riot numeric key → Data Dragon id, used in asset URLs (e.g. "62" → "MonkeyKing"). Missing in old caches. */
+  ids?: Record<string, string>;
 }
 
 type FetchJson = (url: string) => Promise<unknown>;
@@ -38,10 +40,13 @@ export async function loadDDragon(cacheFile: string, fetchJson: FetchJson = defa
     const versions = (await fetchJson("https://ddragon.leagueoflegends.com/api/versions.json")) as string[];
     const version = versions[0]!;
     const data = (await fetchJson(`https://ddragon.leagueoflegends.com/cdn/${version}/data/en_US/champion.json`)) as {
-      data: Record<string, { key: string; name: string }>;
+      data: Record<string, { id: string; key: string; name: string }>;
     };
-    const dd: DDragonChampions = { version, names: {} };
-    for (const c of Object.values(data.data)) dd.names[c.key] = c.name;
+    const dd: DDragonChampions = { version, names: {}, ids: {} };
+    for (const c of Object.values(data.data)) {
+      dd.names[c.key] = c.name;
+      dd.ids![c.key] = c.id;
+    }
     writeFileSync(cacheFile, JSON.stringify(dd));
     return dd;
   } catch (e) {

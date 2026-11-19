@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import type { Session } from "../App";
 import { saveEntry } from "../lib/leaderboard";
 import { sideText } from "./Draft";
+import { ChampionIcon } from "../components/ChampionIcon";
 
 const TICK_MS = 450;
 const ROWS: { key: keyof ScoreBreakdown; label: string }[] = [
@@ -67,11 +68,24 @@ export function Result(props: {
 
   return (
     <div className="grid gap-5">
-      <h1 className="text-center font-heading text-3xl font-bold sm:text-4xl">
-        <span className="text-blue-side">{session.nicknames.blue}</span>
-        <span className="mx-3 text-muted-foreground">vs</span>
-        <span className="text-red-side">{session.nicknames.red}</span>
-      </h1>
+      <header className="grid items-center gap-3 sm:grid-cols-[1fr_auto_1fr]">
+        {(["blue", "red"] as const).map((side) => (
+          <div
+            key={side}
+            className={cn("grid gap-2", side === "blue" ? "justify-items-center sm:order-1 sm:justify-items-end" : "justify-items-center sm:order-3 sm:justify-items-start")}
+          >
+            <h1 className={cn("font-heading text-3xl font-bold sm:text-4xl", sideText(side))}>{session.nicknames[side]}</h1>
+            <div className="flex gap-1.5">
+              {LANES.map((l) => {
+                const c = draft.teams[side].picks[l];
+                const name = c ? idx.name(c) : l;
+                return <ChampionIcon key={l} id={c} name={name} className="size-12" />;
+              })}
+            </div>
+          </div>
+        ))}
+        <span className="text-center text-2xl font-bold text-muted-foreground sm:order-2">vs</span>
+      </header>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>

@@ -1,21 +1,27 @@
-import { useEffect, useMemo, useState } from "react";
-import { Search, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeftRight, Check, Search, X } from "lucide-react";
 import {
   DRAFT_ORDER,
   LANES,
+  TRADE_LOCK_SECONDS,
+  TRADE_PHASE_SECONDS,
   aiMove,
-  applyAction,
+  aiTrade,
   createRng,
   currentStep,
   isDraftDone,
   newDraft,
   openLanes,
+  pickChampion,
   scoreDraft,
+  swapLanes,
+  tradesOpen,
   type ChampId,
   type DraftState,
   type Lane,
   type Side,
   type StatsIndex,
+  type TradeMove,
 } from "@draft-vs/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,15 +29,28 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { ChampionIcon } from "../components/ChampionIcon";
+import { LaneIcon } from "../components/LaneIcon";
 import type { Session } from "../App";
 
 const TURN_SECONDS = 30;
 const AI_DELAY_MS = 900;
+const OFF_ROLE_GAMES = 10;
+
+/** Trading phase state (after all ten champions are locked in). */
+interface Trade {
+  secondsLeft: number;
+  selected?: { side: Side; lane: Lane };
+  ready: Record<Side, boolean>;
+  /** draft scores when trading started, to show what the trades gained */
+  startScores: Record<Side, number>;
+  aiMoves: TradeMove[];
+  /** the AI has made its trades (or decided not to) */
+  aiDone: boolean;
+}
 const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
-const initials = (name: string) => name.replace(/[^A-Za-z ]/g, "").split(" ").map((w) => w[0]).join("").slice(0, 2);
 export const sideText = (s: Side) => (s === "blue" ? "text-blue-side" : "text-red-side");
 
 export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: DraftState) => void; onQuit: () => void }) {
@@ -39,27 +58,44 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
   const rng = useMemo(() => createRng(session.seed), [session.seed]);
   const [draft, setDraft] = useState(() => newDraft(session.patch, session.playerSide));
   const [query, setQuery] = useState("");
-  const [lane, setLane] = useState<Lane | "auto">("auto");
   const [timeLeft, setTimeLeft] = useState(TURN_SECONDS);
+
+  const [trade, setTrade] = useState<Trade>();
 
   const step = currentStep(draft);
   const isAiTurn = !!step && session.mode !== "local" && step.side !== session.playerSide;
   const pool = useMemo(() => idx.pool(), [idx]);
   const live = scoreDraft(idx, draft);
+  const humans: Side[] = session.mode === "local" ? ["blue", "red"] : [session.playerSide];
+  const aiSide: Side | undefined = session.mode === "local" ? undefined : session.playerSide === "blue" ? "red" : "blue";
+  const canTrade = !!trade && tradesOpen(trade.secondsLeft);
+  const latestDraft = useRef(draft);
+  latestDraft.current = draft;
+  const finished = useRef(false);
+  const finish = () => {
+    if (finished.current) return;
+    finished.current = true;
+    props.onDone(latestDraft.current);
+  };
 
-  const act = (champ: ChampId, chosenLane?: Lane) => {
+  /** Bans and picks. Picks have no lane until the trading phase (lanes are fitted behind the scenes for scoring). */
+  const act = (champ: ChampId) => {
     if (!step) return;
-    let pickLane: Lane | undefined;
-    if (step.type === "pick") {
-      const open = openLanes(draft, step.side);
-      pickLane = chosenLane && open.includes(chosenLane) ? chosenLane : idx.bestLane(champ, open);
-    }
-    const next = applyAction(draft, champ, pickLane);
+    const next = pickChampion(idx, draft, champ);
     setDraft(next);
-    setLane("auto");
     setQuery("");
     setTimeLeft(TURN_SECONDS);
-    if (isDraftDone(next)) setTimeout(() => props.onDone(next), 600);
+    if (isDraftDone(next)) {
+      const sc = scoreDraft(idx, next);
+      setTrade({
+        secondsLeft: TRADE_PHASE_SECONDS,
+        // The AI side counts as ready; it trades on its own.
+        ready: { blue: aiSide === "blue", red: aiSide === "red" },
+        startScores: { blue: sc.blue.total, red: sc.red.total },
+        aiMoves: [],
+        aiDone: aiSide === undefined,
+      });
+    }
   };
 
   // AI turn
@@ -67,7 +103,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
     if (!isAiTurn || session.mode === "local") return;
     const t = setTimeout(() => {
       const m = aiMove(idx, draft, session.mode as "easy" | "normal" | "hard", rng);
-      act(m.champ, m.lane);
+      act(m.champ);
     }, AI_DELAY_MS);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -78,7 +114,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
     if (!step || isAiTurn) return;
     if (timeLeft <= 0) {
       const m = aiMove(idx, draft, "easy", rng);
-      act(m.champ, m.lane);
+      act(m.champ);
       return;
     }
     const t = setTimeout(() => setTimeLeft((s) => s - 1), 1000);
@@ -86,15 +122,55 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeLeft, step, isAiTurn]);
 
+  // Trading: the AI makes its swaps shortly after the phase starts.
+  const tradeStarted = !!trade;
+  useEffect(() => {
+    if (!tradeStarted || !aiSide) return;
+    const t = setTimeout(() => {
+      const r = aiTrade(idx, latestDraft.current, aiSide, session.mode as "easy" | "normal" | "hard");
+      if (r.moves.length) setDraft(r.draft);
+      setTrade((tr) => tr && { ...tr, aiMoves: r.moves, aiDone: true });
+    }, 1500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tradeStarted]);
+
+  // Trading clock: 60s total, trades close at 20s left, the game starts at 0.
+  useEffect(() => {
+    if (!trade) return;
+    if (trade.secondsLeft <= 0) return finish();
+    const t = setTimeout(() => setTrade((tr) => tr && { ...tr, secondsLeft: tr.secondsLeft - 1 }), 1000);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trade?.secondsLeft]);
+
+  // Everyone ready → start the game.
+  const allReady = !!trade && humans.every((h) => trade.ready[h]);
+  useEffect(() => {
+    if (!allReady) return;
+    const t = setTimeout(finish, 700);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allReady]);
+
+  /** Click one of your champions, then another, to swap their lanes. */
+  const onSlot = (side: Side, l: Lane) => {
+    if (!trade || !canTrade || !humans.includes(side) || trade.ready[side]) return;
+    const sel = trade.selected;
+    if (!sel || sel.side !== side) return setTrade({ ...trade, selected: { side, lane: l } });
+    if (sel.lane !== l) setDraft((d) => swapLanes(d, side, sel.lane, l));
+    setTrade({ ...trade, selected: undefined });
+  };
+
   const enemyOf = (s: Side): Side => (s === "blue" ? "red" : "blue");
   const visible = pool.filter((c) => idx.name(c).toLowerCase().includes(query.toLowerCase()));
   const open = step ? openLanes(draft, step.side) : [];
   const enemyPicks = step ? draft.teams[enemyOf(step.side)].picks : {};
 
-  /** Hint for the current picker: matchup vs the enemy already in the lane this champ would go to. */
+  /** Hint for the current picker: matchup vs an enemy already picked for this champion's usual role. */
   const hint = (c: ChampId) => {
     if (!step || step.type !== "pick") return null;
-    const l = lane !== "auto" && open.includes(lane) ? lane : idx.bestLane(c, open);
+    const l = idx.bestLane(c, open);
     const opp = l ? enemyPicks[l] : undefined;
     if (!l || !opp) return null;
     const m = idx.laneMatchup(l, c, opp);
@@ -118,9 +194,27 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
             "min-w-[min(420px,100%)] rounded-lg border bg-card px-4 py-2",
             step?.side === "blue" && "border-blue-side/60",
             step?.side === "red" && "border-red-side/60",
+            trade && "border-primary/70 animate-in fade-in slide-in-from-top-2 duration-500",
           )}
+          aria-live="polite"
         >
-          {step ? (
+          {trade ? (
+            <div className="grid gap-1.5">
+              <div className="flex items-center justify-between gap-4 text-lg">
+                <span className="flex items-center gap-2">
+                  <ArrowLeftRight className="size-4 text-primary" />
+                  <span className="font-semibold">Trading phase</span>
+                  <span className="text-sm text-muted-foreground">
+                    {canTrade ? `trades close in ${trade.secondsLeft - TRADE_LOCK_SECONDS}s` : "trades locked · runes & spells"}
+                  </span>
+                </span>
+                <span className={cn("font-bold tabular-nums", canTrade ? "text-primary" : "text-muted-foreground")}>
+                  {trade.secondsLeft}s
+                </span>
+              </div>
+              <Progress value={(trade.secondsLeft / TRADE_PHASE_SECONDS) * 100} className="h-1" />
+            </div>
+          ) : step ? (
             <div className="grid gap-1.5">
               <div className="flex items-center justify-between gap-4 text-lg">
                 <span>
@@ -149,8 +243,32 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
       </header>
 
       <div className="grid gap-3 lg:grid-cols-[230px_1fr_230px]">
-        <TeamPanel side="blue" draft={draft} idx={idx} name={session.nicknames.blue} score={live.blue.total} />
+        <TeamPanel
+          side="blue"
+          draft={draft}
+          idx={idx}
+          name={session.nicknames.blue}
+          score={live.blue.total}
+          showLanes={!!trade}
+          pickingIndex={step?.type === "pick" && step.side === "blue" ? draft.teams.blue.order.length : undefined}
+          tradable={canTrade && humans.includes("blue") && !trade?.ready.blue}
+          selected={trade?.selected?.side === "blue" ? trade.selected.lane : undefined}
+          onSlot={(l) => onSlot("blue", l)}
+        />
 
+        {trade ? (
+          <TradingCard
+            trade={trade}
+            canTrade={canTrade}
+            humans={humans}
+            aiSide={aiSide}
+            names={session.nicknames}
+            scores={{ blue: live.blue.total, red: live.red.total }}
+            idx={idx}
+            onReady={(side) => setTrade({ ...trade, ready: { ...trade.ready, [side]: true }, selected: undefined })}
+            onStart={finish}
+          />
+        ) : (
         <Card className="gap-3 py-3">
           <CardContent className="grid gap-3 px-3">
             <div className="relative">
@@ -163,30 +281,6 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                 disabled={isAiTurn || !step}
               />
             </div>
-            {step?.type === "pick" && !isAiTurn && (
-              <ToggleGroup
-                type="single"
-                variant="outline"
-                size="sm"
-                value={lane}
-                onValueChange={(v) => v && setLane(v as Lane | "auto")}
-                className="flex-wrap"
-              >
-                <ToggleGroupItem value="auto" className="data-[state=on]:border-primary data-[state=on]:bg-accent">
-                  Auto lane
-                </ToggleGroupItem>
-                {LANES.map((l) => (
-                  <ToggleGroupItem
-                    key={l}
-                    value={l}
-                    disabled={!open.includes(l)}
-                    className="capitalize data-[state=on]:border-primary data-[state=on]:bg-accent"
-                  >
-                    {l}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-            )}
             <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
               <span>
                 <b className="text-foreground">Win</b> how often teams with this champion won
@@ -195,7 +289,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                 <b className="text-foreground">Picked</b> share of pro games it was picked in
               </span>
               <span>
-                <span className="text-good">▲</span>/<span className="text-bad">▼</span> wins / loses vs the enemy in that lane
+                <span className="text-good">▲</span>/<span className="text-bad">▼</span> good / bad matchup vs the enemy in its usual role
               </span>
               <span className="text-muted-foreground/70">Recent pro games, patch {session.patch} and the 4 before</span>
             </p>
@@ -210,7 +304,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                       <TooltipTrigger asChild>
                     <button
                       disabled={taken || isAiTurn || !step}
-                      onClick={() => act(c, lane === "auto" ? undefined : lane)}
+                      onClick={() => act(c)}
                       className={cn(
                         "relative grid justify-items-center gap-0.5 rounded-lg border bg-background px-1 py-2 text-center transition-colors",
                         "enabled:hover:border-primary enabled:hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
@@ -219,9 +313,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                         !taken && (isAiTurn || !step) && "opacity-60",
                       )}
                     >
-                      <div className="mb-1 grid size-11 place-items-center rounded-full bg-secondary font-bold">
-                        {initials(idx.name(c))}
-                      </div>
+                      <ChampionIcon id={c} name={idx.name(c)} className="mb-1 size-14" />
                       <div className="text-sm leading-tight font-semibold">{idx.name(c)}</div>
                       <div className="text-[0.7rem] text-muted-foreground">
                         Win {pct(idx.winRate(c))} · Picked {pct(idx.pickRate(c))}
@@ -247,17 +339,49 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
             </ScrollArea>
           </CardContent>
         </Card>
+        )}
 
-        <TeamPanel side="red" draft={draft} idx={idx} name={session.nicknames.red} score={live.red.total} />
+        <TeamPanel
+          side="red"
+          draft={draft}
+          idx={idx}
+          name={session.nicknames.red}
+          score={live.red.total}
+          showLanes={!!trade}
+          pickingIndex={step?.type === "pick" && step.side === "red" ? draft.teams.red.order.length : undefined}
+          tradable={canTrade && humans.includes("red") && !trade?.ready.red}
+          selected={trade?.selected?.side === "red" ? trade.selected.lane : undefined}
+          onSlot={(l) => onSlot("red", l)}
+        />
       </div>
     </div>
   );
 }
 
-function TeamPanel(props: { side: Side; draft: DraftState; idx: StatsIndex; name: string; score: number }) {
+function TeamPanel(props: {
+  side: Side;
+  draft: DraftState;
+  idx: StatsIndex;
+  name: string;
+  score: number;
+  /** trading phase (and after): show lanes. During the draft only the pick order is shown. */
+  showLanes: boolean;
+  /** draft: index of the pick slot this team is choosing right now (pulses) */
+  pickingIndex?: number;
+  /** trading phase: this team's slots can be clicked to swap */
+  tradable?: boolean;
+  selected?: Lane;
+  onSlot?: (l: Lane) => void;
+}) {
   const t = props.draft.teams[props.side];
   return (
-    <Card className={cn("gap-3 border-t-4", props.side === "blue" ? "border-t-blue-side" : "border-t-red-side")}>
+    <Card
+      className={cn(
+        "gap-3 border-t-4 transition-shadow",
+        props.side === "blue" ? "border-t-blue-side" : "border-t-red-side",
+        props.tradable && "ring-1 ring-primary/50",
+      )}
+    >
       <CardHeader>
         <CardTitle className={cn("truncate text-xl", sideText(props.side))}>{props.name}</CardTitle>
         <div className="text-sm text-muted-foreground">
@@ -265,32 +389,191 @@ function TeamPanel(props: { side: Side; draft: DraftState; idx: StatsIndex; name
         </div>
       </CardHeader>
       <CardContent className="grid gap-3">
+        {!props.showLanes ? (
+          <ul className="grid gap-1.5">
+            {[0, 1, 2, 3, 4].map((i) => {
+              const c = t.order[i];
+              const picking = props.pickingIndex === i;
+              return (
+                <li
+                  key={i}
+                  className={cn(
+                    "flex min-h-12 items-center gap-2 rounded-md border px-2 py-1.5 text-sm",
+                    c ? "bg-muted/60" : "border-dashed",
+                    picking && "animate-pulse border-solid border-primary bg-accent",
+                  )}
+                >
+                  {c ? (
+                    <>
+                      <ChampionIcon id={c} name={props.idx.name(c)} className="size-9" />
+                      <span className="truncate font-medium">{props.idx.name(c)}</span>
+                    </>
+                  ) : (
+                    <span className={cn("text-xs", picking ? "font-semibold text-primary" : "text-muted-foreground/60")}>
+                      {picking ? "Picking…" : ""}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
         <ul className="grid gap-1.5">
-          {LANES.map((l) => (
-            <li
-              key={l}
-              className={cn(
-                "flex justify-between gap-2 rounded-md border px-2.5 py-2 text-sm",
-                t.picks[l] ? "bg-muted/60" : "border-dashed",
-              )}
-            >
-              <span className="text-muted-foreground capitalize">{l}</span>
-              <span className="truncate font-medium">{t.picks[l] ? props.idx.name(t.picks[l]!) : "—"}</span>
-            </li>
-          ))}
+          {LANES.map((l) => {
+            const c = t.picks[l];
+            const offRole = !!c && props.idx.roleGames(c, l) < OFF_ROLE_GAMES;
+            const selected = props.selected === l;
+            const content = (
+              <>
+                <LaneIcon lane={l} />
+                {c ? (
+                  <>
+                    <ChampionIcon id={c} name={props.idx.name(c)} className="size-9" />
+                    <span className="min-w-0 flex-1 truncate text-left font-medium">{props.idx.name(c)}</span>
+                    {offRole && (
+                      <span className="shrink-0 text-[0.6rem] font-semibold text-bad uppercase" title="Few pro games in this lane: −4 points">
+                        off-role
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span className="ml-auto text-muted-foreground">—</span>
+                )}
+              </>
+            );
+            const base = cn(
+              "flex min-h-12 w-full items-center gap-2 rounded-md border px-2 py-1.5 text-sm",
+              c ? "bg-muted/60" : "border-dashed",
+            );
+            return (
+              <li key={l}>
+                {props.tradable && c ? (
+                  <button
+                    onClick={() => props.onSlot?.(l)}
+                    aria-pressed={selected}
+                    className={cn(
+                      base,
+                      "transition-colors hover:border-primary hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                      selected && "border-primary bg-accent ring-2 ring-primary",
+                      props.selected && !selected && "border-primary/40",
+                    )}
+                  >
+                    {content}
+                  </button>
+                ) : (
+                  <div className={base}>{content}</div>
+                )}
+              </li>
+            );
+          })}
         </ul>
+        )}
         <div className="flex flex-wrap items-center gap-1 text-sm">
           <span className="mr-1 text-muted-foreground">Bans</span>
           {t.bans.length ? (
             t.bans.map((b) => (
-              <Badge key={b} variant="secondary" className="line-through decoration-bad">
-                {props.idx.name(b)}
-              </Badge>
+              <div key={b} className="relative" title={`Banned: ${props.idx.name(b)}`}>
+                <ChampionIcon id={b} name={props.idx.name(b)} className="size-8 opacity-60 grayscale" />
+                {/* red slash = banned */}
+                <span className="pointer-events-none absolute inset-0 grid place-items-center">
+                  <span className="h-0.5 w-10 -rotate-45 rounded bg-bad" />
+                </span>
+              </div>
             ))
           ) : (
             <span className="text-muted-foreground">none yet</span>
           )}
         </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Centre panel during the trading phase: the rule, how to swap, score changes, Ready buttons. */
+function TradingCard(props: {
+  trade: Trade;
+  canTrade: boolean;
+  humans: Side[];
+  aiSide?: Side;
+  names: Record<Side, string>;
+  scores: Record<Side, number>;
+  idx: StatsIndex;
+  onReady: (side: Side) => void;
+  onStart: () => void;
+}) {
+  const { trade, canTrade } = props;
+  return (
+    <Card className="animate-in fade-in duration-500">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-xl">
+          <ArrowLeftRight className="size-5 text-primary" /> Trading phase
+          <Badge variant="outline">Flex swaps</Badge>
+        </CardTitle>
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          All ten champions are locked in, so lanes are revealed: each champion starts in its usual role. Like pro teams, you
+          can now trade champions between your own players. Trades close when {TRADE_LOCK_SECONDS} seconds remain, so
+          everyone can set runes and Summoner Spells.
+        </p>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        {canTrade ? (
+          <div className="rounded-lg border border-primary/40 bg-accent/40 px-3 py-2 text-sm">
+            <b>Click one of your champions, then another, to swap their lanes.</b>{" "}
+            <span className="text-muted-foreground">Fix any off-role picks and play the lane matchups. Your score updates live.</span>
+          </div>
+        ) : (
+          <div className="rounded-lg border px-3 py-2 text-sm text-muted-foreground">
+            Trades are locked. Setting runes and Summoner Spells…
+          </div>
+        )}
+
+        <ul className="grid gap-2">
+          {props.humans.map((side) => {
+            const delta = props.scores[side] - trade.startScores[side];
+            return (
+              <li key={side} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3 py-2">
+                <span>
+                  <b className={sideText(side)}>{props.names[side]}</b>
+                  <span className="ml-3 text-muted-foreground tabular-nums">
+                    {trade.startScores[side].toFixed(1)} → <b className="text-foreground">{props.scores[side].toFixed(1)}</b>
+                  </span>
+                  {Math.abs(delta) >= 0.05 && (
+                    <span className={cn("ml-2 font-semibold tabular-nums", delta > 0 ? "text-good" : "text-bad")}>
+                      {delta > 0 ? "+" : ""}
+                      {delta.toFixed(1)}
+                    </span>
+                  )}
+                </span>
+                {trade.ready[side] ? (
+                  <Badge className="h-8 px-3">
+                    <Check /> Ready
+                  </Badge>
+                ) : (
+                  <Button onClick={() => props.onReady(side)} disabled={!canTrade}>
+                    <Check data-icon="inline-start" /> Lock in{props.humans.length > 1 ? ` (${props.names[side]})` : ""}
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+
+        {props.aiSide && (
+          <p className="text-sm text-muted-foreground">
+            <b className={sideText(props.aiSide)}>{props.names[props.aiSide]}</b>{" "}
+            {!trade.aiDone
+              ? "is looking at trades…"
+              : trade.aiMoves.length
+                ? `traded: ${trade.aiMoves.map((m) => `${props.idx.name(m.champ)} → ${m.to}`).join(", ")}`
+                : "kept its lanes."}
+          </p>
+        )}
+
+        {!canTrade && (
+          <Button size="lg" className="h-11 justify-self-center px-6 font-bold" onClick={props.onStart}>
+            Start the game
+          </Button>
+        )}
       </CardContent>
     </Card>
   );

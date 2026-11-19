@@ -5,7 +5,8 @@
   "scripts": {
     "build-stats": "tsx src/build-stats.ts",
     "crawl-soloq": "tsx src/crawl-soloq.ts",
-    "build-soloq-stats": "tsx src/build-soloq-stats.ts"
+    "build-soloq-stats": "tsx src/build-soloq-stats.ts",
+    "fetch-icons": "tsx src/icons.ts"
   },
   "dependencies": {
     "@draft-vs/shared": "*",

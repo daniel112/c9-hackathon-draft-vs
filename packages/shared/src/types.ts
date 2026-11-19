@@ -81,7 +81,12 @@ export interface DraftStep {
 
 export interface TeamDraft {
   bans: ChampId[];
-  /** champion per lane; undefined until filled */
+  /** champions in the order this team picked them (no lanes; that's how pro draft works) */
+  order: ChampId[];
+  /**
+   * Lane assignment. During the draft it's a provisional best-fit assignment (see autoLanes),
+   * hidden from players and only used for scoring/AI. Players set it in the trading phase.
+   */
   picks: Partial<Record<Lane, ChampId>>;
 }
 

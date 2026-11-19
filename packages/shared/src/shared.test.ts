@@ -3,7 +3,7 @@ import {
   DRAFT_ORDER,
   StatsIndex,
   aiMove,
-  applyAction,
+  pickChampion,
   createRng,
   isDraftDone,
   newDraft,
@@ -61,7 +61,7 @@ describe("draft + scoring + ai + sim", () => {
       let d = newDraft("15.2", "blue");
       while (!isDraftDone(d)) {
         const m = aiMove(idx, d, "normal", rng);
-        d = applyAction(d, m.champ, m.lane);
+        d = pickChampion(idx, d, m.champ);
       }
       return d;
     };

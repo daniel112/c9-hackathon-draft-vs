@@ -143,7 +143,7 @@ export function App() {
               )
             }
           />
-          <Route path={PATHS.board} element={<Leaderboard onBack={back} />} />
+          <Route path={PATHS.board} element={<Leaderboard onBack={back} champions={stats.champions} />} />
           <Route path="*" element={<Navigate to={PATHS.start} replace />} />
         </Routes>
       </main>

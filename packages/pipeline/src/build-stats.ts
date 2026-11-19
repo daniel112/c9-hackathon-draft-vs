@@ -14,6 +14,7 @@ import { LANES, type DraftRow, type Side, type StatsFile } from "@draft-vs/share
 import { zstdLines } from "./zstd-lines";
 import { assignLanes, type TeamSlot } from "./lanes";
 import { comparePatch, Counter, countGames, type CountGame } from "./counts";
+import { updateIcons } from "./icons";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const DATA = resolve(ROOT, process.env.STL_DATA_DIR ?? "../stl-hackathon-2026-grid-starter");
@@ -163,6 +164,7 @@ async function main() {
       `${stats.champLane.length} champ-lane, ${stats.laneMatchups.length} matchup, ${stats.synergy.length} synergy, ` +
       `${stats.draft.length} draft rows`,
   );
+  await updateIcons();
 }
 
 main().catch((e) => {
