@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Search, X } from "lucide-react";
 import {
   DRAFT_ORDER,
   LANES,
@@ -16,12 +17,22 @@ import {
   type Side,
   type StatsIndex,
 } from "@draft-vs/shared";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Progress } from "@/components/ui/progress";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import type { Session } from "../App";
 
 const TURN_SECONDS = 30;
 const AI_DELAY_MS = 900;
 const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
 const initials = (name: string) => name.replace(/[^A-Za-z ]/g, "").split(" ").map((w) => w[0]).join("").slice(0, 2);
+export const sideText = (s: Side) => (s === "blue" ? "text-blue-side" : "text-red-side");
 
 export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: DraftState) => void; onQuit: () => void }) {
   const { session, idx } = props;
@@ -88,71 +99,154 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
     if (!l || !opp) return null;
     const m = idx.laneMatchup(l, c, opp);
     if (m.games < 1) return null;
-    return m.wr >= 0.5 ? <span className="good">▲ vs {idx.name(opp)}</span> : <span className="bad">▼ vs {idx.name(opp)}</span>;
+    return m.wr >= 0.5 ? (
+      <span className="text-good">▲ vs {idx.name(opp)}</span>
+    ) : (
+      <span className="text-bad">▼ vs {idx.name(opp)}</span>
+    );
   };
 
   return (
-    <div className="draft">
-      <header className="draft-head">
-        <div className="patch">Patch {session.patch}</div>
-        <div className={`turn ${step?.side ?? ""}`}>
+    <div className="grid gap-3">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <Badge variant="outline" className="h-7 px-3 text-sm">
+          Patch {session.patch}
+        </Badge>
+
+        <div
+          className={cn(
+            "min-w-[min(420px,100%)] rounded-lg border bg-card px-4 py-2",
+            step?.side === "blue" && "border-blue-side/60",
+            step?.side === "red" && "border-red-side/60",
+          )}
+        >
           {step ? (
-            <>
-              <b>{session.nicknames[step.side]}</b> {step.type === "ban" ? "BAN" : "PICK"} · step {draft.step + 1}/{DRAFT_ORDER.length}
-              {!isAiTurn && <span className={timeLeft <= 5 ? "timer low" : "timer"}>{timeLeft}s</span>}
-              {isAiTurn && <span className="thinking">thinking…</span>}
-            </>
+            <div className="grid gap-1.5">
+              <div className="flex items-center justify-between gap-4 text-lg">
+                <span>
+                  <b className={sideText(step.side)}>{session.nicknames[step.side]}</b>{" "}
+                  <span className="font-semibold">{step.type === "ban" ? "BAN" : "PICK"}</span>
+                  <span className="ml-2 text-sm text-muted-foreground">
+                    step {draft.step + 1}/{DRAFT_ORDER.length}
+                  </span>
+                </span>
+                {isAiTurn ? (
+                  <span className="text-sm text-muted-foreground">thinking…</span>
+                ) : (
+                  <span className={cn("font-bold tabular-nums", timeLeft <= 5 ? "text-bad" : "text-primary")}>{timeLeft}s</span>
+                )}
+              </div>
+              {!isAiTurn && <Progress value={(timeLeft / TURN_SECONDS) * 100} className="h-1" />}
+            </div>
           ) : (
-            "Draft complete!"
+            <span className="text-lg font-semibold">Draft complete!</span>
           )}
         </div>
-        <button className="link" onClick={props.onQuit}>
-          Quit
-        </button>
+
+        <Button variant="ghost" onClick={props.onQuit}>
+          <X data-icon="inline-start" /> Quit
+        </Button>
       </header>
 
-      <div className="draft-body">
+      <div className="grid gap-3 lg:grid-cols-[230px_1fr_230px]">
         <TeamPanel side="blue" draft={draft} idx={idx} name={session.nicknames.blue} score={live.blue.total} />
 
-        <section className="pool">
-          <div className="pool-tools">
-            <input placeholder="Search champion…" value={query} onChange={(e) => setQuery(e.target.value)} disabled={isAiTurn || !step} />
+        <Card className="gap-3 py-3">
+          <CardContent className="grid gap-3 px-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                className="h-10 pl-9"
+                placeholder="Search champion…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                disabled={isAiTurn || !step}
+              />
+            </div>
             {step?.type === "pick" && !isAiTurn && (
-              <div className="lanes">
-                <button className={lane === "auto" ? "active" : ""} onClick={() => setLane("auto")}>
+              <ToggleGroup
+                type="single"
+                variant="outline"
+                size="sm"
+                value={lane}
+                onValueChange={(v) => v && setLane(v as Lane | "auto")}
+                className="flex-wrap"
+              >
+                <ToggleGroupItem value="auto" className="data-[state=on]:border-primary data-[state=on]:bg-accent">
                   Auto lane
-                </button>
+                </ToggleGroupItem>
                 {LANES.map((l) => (
-                  <button key={l} disabled={!open.includes(l)} className={lane === l ? "active" : ""} onClick={() => setLane(l)}>
+                  <ToggleGroupItem
+                    key={l}
+                    value={l}
+                    disabled={!open.includes(l)}
+                    className="capitalize data-[state=on]:border-primary data-[state=on]:bg-accent"
+                  >
                     {l}
-                  </button>
+                  </ToggleGroupItem>
                 ))}
-              </div>
+              </ToggleGroup>
             )}
-          </div>
-          <div className="grid">
-            {visible.map((c) => {
-              const taken = draft.taken.includes(c);
-              return (
-                <button
-                  key={c}
-                  className={`champ ${taken ? "taken" : ""}`}
-                  disabled={taken || isAiTurn || !step}
-                  onClick={() => act(c, lane === "auto" ? undefined : lane)}
-                  title={`${idx.name(c)} · ${Math.round(idx.games(c))} weighted pro games`}
-                >
-                  <div className="avatar">{initials(idx.name(c))}</div>
-                  <div className="cname">{idx.name(c)}</div>
-                  <div className="cstats">
-                    WR {pct(idx.winRate(c))} · PR {pct(idx.pickRate(c))}
-                  </div>
-                  <div className="chint">{hint(c)}</div>
-                  {idx.games(c) < 10 && <div className="lowconf">low data</div>}
-                </button>
-              );
-            })}
-          </div>
-        </section>
+            <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+              <span>
+                <b className="text-foreground">Win</b> how often teams with this champion won
+              </span>
+              <span>
+                <b className="text-foreground">Picked</b> share of pro games it was picked in
+              </span>
+              <span>
+                <span className="text-good">▲</span>/<span className="text-bad">▼</span> wins / loses vs the enemy in that lane
+              </span>
+              <span className="text-muted-foreground/70">Recent pro games, patch {session.patch} and the 4 before</span>
+            </p>
+            <ScrollArea className="h-[66vh] pr-3">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-2">
+                {visible.map((c) => {
+                  const taken = draft.taken.includes(c);
+                  const games = idx.games(c);
+                  const lowData = games < 10;
+                  return (
+                    <Tooltip key={c}>
+                      <TooltipTrigger asChild>
+                    <button
+                      disabled={taken || isAiTurn || !step}
+                      onClick={() => act(c, lane === "auto" ? undefined : lane)}
+                      className={cn(
+                        "relative grid justify-items-center gap-0.5 rounded-lg border bg-background px-1 py-2 text-center transition-colors",
+                        "enabled:hover:border-primary enabled:hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                        "disabled:cursor-default",
+                        taken && "opacity-30 grayscale",
+                        !taken && (isAiTurn || !step) && "opacity-60",
+                      )}
+                    >
+                      <div className="mb-1 grid size-11 place-items-center rounded-full bg-secondary font-bold">
+                        {initials(idx.name(c))}
+                      </div>
+                      <div className="text-sm leading-tight font-semibold">{idx.name(c)}</div>
+                      <div className="text-[0.7rem] text-muted-foreground">
+                        Win {pct(idx.winRate(c))} · Picked {pct(idx.pickRate(c))}
+                      </div>
+                      <div className="min-h-4 text-[0.7rem]">{hint(c)}</div>
+                      {lowData && (
+                        <Badge variant="outline" className="absolute top-1 right-1 h-4 px-1 text-[0.55rem] text-muted-foreground">
+                          low data
+                        </Badge>
+                      )}
+                    </button>
+                      </TooltipTrigger>
+                      <TooltipContent side="top" className="grid gap-0.5 text-left">
+                        <b>{idx.name(c)}</b>
+                        <span>~{Math.max(1, Math.round(games))} recent pro games</span>
+                        <span>Banned in {pct(idx.banRate(c))} of games</span>
+                        {lowData && <span>Few games, so its win rate is pulled toward 50%</span>}
+                      </TooltipContent>
+                    </Tooltip>
+                  );
+                })}
+              </div>
+            </ScrollArea>
+          </CardContent>
+        </Card>
 
         <TeamPanel side="red" draft={draft} idx={idx} name={session.nicknames.red} score={live.red.total} />
       </div>
@@ -163,23 +257,41 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
 function TeamPanel(props: { side: Side; draft: DraftState; idx: StatsIndex; name: string; score: number }) {
   const t = props.draft.teams[props.side];
   return (
-    <aside className={`team ${props.side}`}>
-      <h2>{props.name}</h2>
-      <div className="live-score">
-        Draft score <b>{props.score.toFixed(1)}</b>
-      </div>
-      <ul className="picks">
-        {LANES.map((l) => (
-          <li key={l} className={t.picks[l] ? "filled" : ""}>
-            <span className="lane">{l}</span>
-            <span>{t.picks[l] ? props.idx.name(t.picks[l]!) : "—"}</span>
-          </li>
-        ))}
-      </ul>
-      <div className="bans">
-        Bans:{" "}
-        {t.bans.length ? t.bans.map((b) => <span key={b}>{props.idx.name(b)}</span>) : <span className="muted">none yet</span>}
-      </div>
-    </aside>
+    <Card className={cn("gap-3 border-t-4", props.side === "blue" ? "border-t-blue-side" : "border-t-red-side")}>
+      <CardHeader>
+        <CardTitle className={cn("truncate text-xl", sideText(props.side))}>{props.name}</CardTitle>
+        <div className="text-sm text-muted-foreground">
+          Draft score <b className="ml-1 text-2xl text-foreground tabular-nums">{props.score.toFixed(1)}</b>
+        </div>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        <ul className="grid gap-1.5">
+          {LANES.map((l) => (
+            <li
+              key={l}
+              className={cn(
+                "flex justify-between gap-2 rounded-md border px-2.5 py-2 text-sm",
+                t.picks[l] ? "bg-muted/60" : "border-dashed",
+              )}
+            >
+              <span className="text-muted-foreground capitalize">{l}</span>
+              <span className="truncate font-medium">{t.picks[l] ? props.idx.name(t.picks[l]!) : "—"}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="flex flex-wrap items-center gap-1 text-sm">
+          <span className="mr-1 text-muted-foreground">Bans</span>
+          {t.bans.length ? (
+            t.bans.map((b) => (
+              <Badge key={b} variant="secondary" className="line-through decoration-bad">
+                {props.idx.name(b)}
+              </Badge>
+            ))
+          ) : (
+            <span className="text-muted-foreground">none yet</span>
+          )}
+        </div>
+      </CardContent>
+    </Card>
   );
 }

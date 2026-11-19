@@ -25,7 +25,9 @@ lol/events_*.zst    ┘                      zstd-lines.ts                │
 
 ## Sources
 
-There is currently **one source: GRID**, via the hackathon data repo [`stl-hackathon-2026-grid-starter`](https://github.com/cloud9esports/stl-hackathon-2026-grid-starter). The pipeline reads it in place and never copies it.
+The game currently uses **one source: GRID** (below). An optional second source, ranked solo queue from the Riot API, can be crawled and built but isn't loaded by the game yet. See [Source 2](#source-2-riot-api-ranked-solo-queue-diamond).
+
+GRID comes from the hackathon data repo [`stl-hackathon-2026-grid-starter`](https://github.com/cloud9esports/stl-hackathon-2026-grid-starter). The pipeline reads it in place and never copies it.
 
 **Getting it:** follow the data repo's [Quick start](https://github.com/cloud9esports/stl-hackathon-2026-grid-starter#quick-start) and clone it next to this repo. Only the `lol/` and `meta/` folders are needed, so a sparse checkout (`git sparse-checkout set lol meta`) works. See [README → Setup](../README.md#setup).
 
@@ -184,6 +186,49 @@ Partial drafts score fine (empty lanes count 0), which is how the live score upd
 | `npm test` | no | no (uses made-up data) |
 
 The booth machine only needs the built `apps/booth/dist/` folder.
+
+## Source 2: Riot API, ranked solo queue (Diamond+)
+
+An optional second dataset, built separately so it never mixes with the GRID numbers. **The game doesn't load it yet.** The output has the same `StatsFile` shape, with `source: "soloq"`, so wiring it in is mostly a question of which file to fetch.
+
+### What it collects
+
+- **Queue:** ranked solo/duo only (queue 420). Other queues, remakes (under 5 minutes or early surrender) and games with missing positions are skipped.
+- **Rank:** games played by Diamond, Master, Grandmaster and Challenger players. The crawler never requests anything below Diamond. Opponents are matched by MMR, so a few of them may be Emerald.
+- **Region:** one platform per run, NA by default (`--region euw`, `kr`, `br` and so on).
+- **Time:** games from the last 14 days by default (`--days`).
+
+### How the crawl works
+
+Code: [`packages/pipeline/src/riot/crawl.ts`](../packages/pipeline/src/riot/crawl.ts).
+
+1. **Players** (`league-v4` on the platform host, e.g. `na1`): the Challenger, Grandmaster and Master ladders, plus the first page of each Diamond division (I–IV, about 205 players per page; `--diamond-pages` reads more).
+2. **Match ids** (`match-v5` on the regional host, e.g. `americas`): up to 20 recent ranked solo games per player (`--per-player`). Players are shuffled so tiers mix; on later runs never-crawled players go first, then the least recently crawled, asking only for games since their last crawl.
+3. **Matches** (`match-v5`): each new match is downloaded once and reduced to a slim record: patch, winner, both teams' champions in lane order (from Riot's `teamPosition`, so no lane inference is needed), and bans.
+
+Files in `generated/soloq/{platform}/` (git-ignored):
+
+| File | Contents |
+|---|---|
+| `matches.jsonl` | One slim match per line, appended as it goes |
+| `skipped.txt` | Match ids skipped, with the reason, so they're never fetched again |
+| `players.json` | Diamond+ players found, their tier, and when they were last crawled |
+
+You can stop a crawl at any time and rerun it; nothing already saved is downloaded again.
+
+**Rate limits:** the client starts at the development-key limits (20 requests a second, 100 every 2 minutes), stays 10% under them, and switches to whatever the API reports, so a personal or production key speeds up on its own. 429 responses wait for `Retry-After`. A development key gives about 2,000 matches an hour.
+
+### Building `stats-soloq-{platform}.json`
+
+`npm run stats-soloq -- --region na` reads `matches.jsonl`, maps champions, counts with the same code as GRID ([`counts.ts`](../packages/pipeline/src/counts.ts)) and writes `generated/stats-soloq-na1.json`. No API key needed.
+
+- **Champion ids:** Riot numeric ids are mapped to GRID `character_id`s by name, using [Data Dragon](https://ddragon.leagueoflegends.com/api/versions.json) (public, cached in `generated/soloq/ddragon-champions.json`) and the data repo's `meta/characters.csv`. Champions never played in the GRID games keep an id of `riot-{key}`.
+- **Bans:** counted once per game per champion. `firstPicks` is always 0: solo queue match data has no pick order.
+- **`sourceInfo`** records the platform, tiers, match count, date range and Data Dragon version.
+
+### Terms
+
+Riot API data is covered by the [Riot Developer Policies](https://developer.riotgames.com/policies/general), not the GRID license. A development key is for building only; register the project before showing it publicly. Riot's "isn't endorsed by Riot Games" notice is shown in the footer of every screen and in the in-app "ⓘ Data" panel ([`DataInfo.tsx`](../apps/booth/src/components/DataInfo.tsx)), which also tells players in a few lines which data is used. Keep `RIOT_API_KEY` in `.env` only.
 
 ## Adding another data source later
 

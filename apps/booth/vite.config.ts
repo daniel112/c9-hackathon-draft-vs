@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 
 const STATS = fileURLToPath(new URL("../../generated/stats.json", import.meta.url));
 const MISSING = "generated/stats.json not found. Run `npm run stats` from the repo root first.";
@@ -29,7 +30,8 @@ function statsJson(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), statsJson()],
+  plugins: [react(), tailwindcss(), statsJson()],
+  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   server: { port: 5173 },
   preview: { port: 4173 },
 });

@@ -45,12 +45,16 @@ export interface DraftRow {
   patch: string;
   /** games this champion was banned in */
   bans: number;
-  /** times it was the first pick of the draft */
+  /** times it was the first pick of the draft (always 0 for solo queue: pick order isn't in match data) */
   firstPicks: number;
 }
 
 export interface StatsFile {
   version: 1;
+  /** Where the counts came from. Missing in older files means "grid". */
+  source?: "grid" | "soloq";
+  /** Free-form details about the source (region, tiers, crawl dates). Display only. */
+  sourceInfo?: Record<string, string | number>;
   generatedAt: string;
   /** Sorted oldest → newest. */
   patches: string[];

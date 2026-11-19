@@ -40,6 +40,24 @@ npm run build && npm run preview   # http://localhost:4173, fully offline
 
 Open it full-screen in a kiosk browser. Shift-click the "Leaderboard" title to export the board as CSV or reset it.
 
+The UI uses [shadcn/ui](https://ui.shadcn.com) with the Cloud9 colours (C9 Blue `#00aeef`, white, grey `#b3b3b3`, black). Each screen has its own URL (`/`, `/draft`, `/result`, `/leaderboard`), so the browser back button works.
+
+## Solo queue data (optional, Riot API)
+
+A second dataset: ranked solo queue games played by **Diamond+** players, crawled from the Riot API.
+
+1. Get a key at [developer.riotgames.com](https://developer.riotgames.com). Development keys expire every 24 hours.
+2. `cp .env.example .env` and set `RIOT_API_KEY`. `.env` is git-ignored; never commit it.
+3. Crawl, then build:
+
+```bash
+npm run crawl-soloq                                  # NA, Diamond+, up to 1000 new matches
+npm run crawl-soloq -- --region euw --max-matches 5000
+npm run stats-soloq -- --region euw                  # → generated/stats-soloq-euw1.json
+```
+
+Run `npm run crawl-soloq -- --help` for all options. Crawls can be stopped and resumed at any time. With a development key expect about 2,000 matches an hour. The game doesn't read the solo queue file yet. See [docs/data.md](docs/data.md#source-2-riot-api-ranked-solo-queue-diamond).
+
 ## How the stats work
 
 See [docs/data.md](docs/data.md) for where the data comes from (GRID), how `generated/stats.json` is built, and how win rates, draft scores and win chances are calculated.

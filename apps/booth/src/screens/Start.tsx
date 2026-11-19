@@ -1,5 +1,11 @@
 import { useState } from "react";
+import { Trophy } from "lucide-react";
 import type { Side } from "@draft-vs/shared";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { Mode } from "../App";
 import { useLeaderboard } from "../lib/leaderboard";
 
@@ -33,54 +39,97 @@ export function Start(props: { initial?: StartChoice; onStart: (c: StartChoice) 
     });
 
   return (
-    <div className="start">
-      <h1>
-        DRAFT <span className="accent">VS</span>
-      </h1>
-      <p className="tagline">Draft like the pros. Real win rates from pro League matches. Best draft wins.</p>
+    <div className="mx-auto grid w-full max-w-2xl gap-6 pt-[5vh]">
+      <header className="grid gap-2 text-center">
+        <h1 className="font-heading text-6xl font-black tracking-[0.08em] sm:text-8xl">
+          DRAFT <span className="text-primary">VS</span>
+        </h1>
+        <p className="text-muted-foreground">Draft like the pros. Real win rates from pro League matches. Best draft wins.</p>
+      </header>
 
-      <div className="panel">
-        <label>
-          Your name
-          <input autoFocus value={p1} maxLength={16} onChange={(e) => setP1(e.target.value)} onKeyDown={(e) => e.key === "Enter" && start()} />
-        </label>
-        {mode === "local" && (
-          <label>
-            Player 2
-            <input value={p2} maxLength={16} onChange={(e) => setP2(e.target.value)} onKeyDown={(e) => e.key === "Enter" && start()} />
-          </label>
-        )}
-        <div className="modes">
-          {MODES.map((m) => (
-            <button key={m.id} className={mode === m.id ? "mode active" : "mode"} onClick={() => setMode(m.id)}>
-              <b>{m.label}</b>
-              <small>{m.hint}</small>
-            </button>
-          ))}
-        </div>
-        <button className="primary big" disabled={!ok} onClick={start}>
-          Start draft
-        </button>
-      </div>
+      <Card>
+        <CardContent className="grid gap-5">
+          <div className="grid gap-2">
+            <Label htmlFor="p1">Your name</Label>
+            <Input
+              id="p1"
+              autoFocus
+              className="h-11 text-base"
+              value={p1}
+              maxLength={16}
+              onChange={(e) => setP1(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && start()}
+            />
+          </div>
+          {mode === "local" && (
+            <div className="grid gap-2">
+              <Label htmlFor="p2">Player 2</Label>
+              <Input
+                id="p2"
+                className="h-11 text-base"
+                value={p2}
+                maxLength={16}
+                onChange={(e) => setP2(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && start()}
+              />
+            </div>
+          )}
 
-      <div className="panel mini-board">
-        <h3>Today's top drafts</h3>
-        {top.length === 0 ? (
-          <p className="muted">No drafts yet. Be the first!</p>
-        ) : (
-          <ol>
-            {top.map((e) => (
-              <li key={e.id}>
-                <span>{e.nickname}</span>
-                <b>{e.score.toFixed(1)}</b>
-              </li>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            value={mode}
+            onValueChange={(v) => v && setMode(v as Mode)}
+            className="grid w-full grid-cols-2 gap-2 sm:grid-cols-4"
+            spacing={2}
+          >
+            {MODES.map((m) => (
+              <ToggleGroupItem
+                key={m.id}
+                value={m.id}
+                className="h-auto flex-col items-start gap-1 rounded-lg! p-3 text-left whitespace-normal data-[state=on]:border-primary data-[state=on]:bg-accent"
+              >
+                <span className="font-semibold">{m.label}</span>
+                <span className="text-xs font-normal text-muted-foreground">{m.hint}</span>
+              </ToggleGroupItem>
             ))}
-          </ol>
-        )}
-        <button className="link" onClick={props.onLeaderboard}>
-          Full leaderboard →
-        </button>
-      </div>
+          </ToggleGroup>
+
+          <Button size="lg" className="h-12 text-lg font-bold" disabled={!ok} onClick={start}>
+            Start draft
+          </Button>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Trophy className="size-4 text-primary" /> Today's top drafts
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {top.length === 0 ? (
+            <p className="text-muted-foreground">No drafts yet. Be the first!</p>
+          ) : (
+            <ol className="grid gap-1">
+              {top.map((e, i) => (
+                <li key={e.id} className="flex items-center justify-between rounded-md px-2 py-1.5 odd:bg-muted/50">
+                  <span>
+                    <span className="mr-3 inline-block w-4 text-muted-foreground tabular-nums">{i + 1}</span>
+                    {e.nickname}
+                  </span>
+                  <b className="tabular-nums">{e.score.toFixed(1)}</b>
+                </li>
+              ))}
+            </ol>
+          )}
+        </CardContent>
+        <CardFooter>
+          <Button variant="link" className="px-0" onClick={props.onLeaderboard}>
+            Full leaderboard →
+          </Button>
+        </CardFooter>
+      </Card>
     </div>
   );
 }
