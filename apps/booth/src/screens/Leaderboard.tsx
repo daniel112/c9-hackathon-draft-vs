@@ -1,4 +1,11 @@
 import { useState } from "react";
+import { ArrowLeft } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 import { clearLeaderboard, exportCsv, useLeaderboard, type Range } from "../lib/leaderboard";
 
 export function Leaderboard(props: { onBack: () => void }) {
@@ -21,54 +28,66 @@ export function Leaderboard(props: { onBack: () => void }) {
   };
 
   return (
-    <div className="board">
-      <h1 onClick={admin}>Leaderboard</h1>
-      <div className="tabs">
-        <button className={range === "today" ? "active" : ""} onClick={() => setRange("today")}>
-          Today
-        </button>
-        <button className={range === "all" ? "active" : ""} onClick={() => setRange("all")}>
-          All time
-        </button>
+    <div className="mx-auto grid w-full max-w-5xl gap-4 pt-[3vh]">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 onClick={admin} className="font-heading text-4xl font-bold select-none">
+          Leader<span className="text-primary">board</span>
+        </h1>
+        <Tabs value={range} onValueChange={(v) => setRange(v as Range)}>
+          <TabsList>
+            <TabsTrigger value="today">Today</TabsTrigger>
+            <TabsTrigger value="all">All time</TabsTrigger>
+          </TabsList>
+        </Tabs>
       </div>
-      <table className="panel">
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>Player</th>
-            <th>Draft score</th>
-            <th>Result</th>
-            <th>Mode</th>
-            <th>Patch</th>
-            <th>Champions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.length === 0 && (
-            <tr>
-              <td colSpan={7} className="muted">
-                No drafts yet.
-              </td>
-            </tr>
-          )}
-          {rows.map((r, i) => (
-            <tr key={r.id}>
-              <td>{i + 1}</td>
-              <td>{r.nickname}</td>
-              <td>
-                <b>{r.score.toFixed(1)}</b>
-              </td>
-              <td>{r.won ? "Won" : "Lost"}</td>
-              <td>{r.mode}</td>
-              <td>{r.patch}</td>
-              <td className="champs">{r.champions.join(" / ")}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <button className="primary big" onClick={props.onBack}>
-        Back
-      </button>
+
+      <Card className="py-2">
+        <CardContent className="px-2">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-10">#</TableHead>
+                <TableHead>Player</TableHead>
+                <TableHead className="text-right">Draft score</TableHead>
+                <TableHead>Result</TableHead>
+                <TableHead>Mode</TableHead>
+                <TableHead>Patch</TableHead>
+                <TableHead>Champions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
+                    No drafts yet.
+                  </TableCell>
+                </TableRow>
+              )}
+              {rows.map((r, i) => (
+                <TableRow key={r.id}>
+                  <TableCell className={cn("font-bold tabular-nums", i === 0 ? "text-primary" : "text-muted-foreground")}>
+                    {i + 1}
+                  </TableCell>
+                  <TableCell className="font-medium">{r.nickname}</TableCell>
+                  <TableCell className="text-right text-lg font-bold tabular-nums">{r.score.toFixed(1)}</TableCell>
+                  <TableCell>
+                    <Badge variant={r.won ? "default" : "secondary"}>{r.won ? "Won" : "Lost"}</Badge>
+                  </TableCell>
+                  <TableCell className="capitalize">{r.mode}</TableCell>
+                  <TableCell className="tabular-nums">{r.patch}</TableCell>
+                  <TableCell className="max-w-[340px] truncate text-sm text-muted-foreground">{r.champions.join(" / ")}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      <div className="flex justify-center">
+        <Button size="lg" className="h-12 px-6 text-lg font-bold" onClick={props.onBack}>
+          <ArrowLeft data-icon="inline-start" /> Back
+        </Button>
+      </div>
     </div>
   );
 }

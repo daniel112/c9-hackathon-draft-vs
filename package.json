@@ -5,7 +5,9 @@
   "workspaces": ["packages/*", "apps/*"],
   "engines": { "node": ">=20.19" },
   "scripts": {
-    "stats": "npm run build-stats -w @draft-vs/pipeline",
+    "stats": "npm run build-stats -w @draft-vs/pipeline --",
+    "crawl-soloq": "npm run crawl-soloq -w @draft-vs/pipeline --",
+    "stats-soloq": "npm run build-soloq-stats -w @draft-vs/pipeline --",
     "dev": "npm run dev -w @draft-vs/booth",
     "build": "npm run build -w @draft-vs/booth",
     "preview": "npm run preview -w @draft-vs/booth",

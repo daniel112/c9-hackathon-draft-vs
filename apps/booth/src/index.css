@@ -1,0 +1,127 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+    --font-heading: var(--font-sans);
+    --font-sans: 'Geist Variable', sans-serif;
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar: var(--sidebar);
+    --color-chart-5: var(--chart-5);
+    --color-chart-4: var(--chart-4);
+    --color-chart-3: var(--chart-3);
+    --color-chart-2: var(--chart-2);
+    --color-chart-1: var(--chart-1);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/*
+ * Cloud9 palette. Main: C9 Blue #00aeef, White #ffffff. Secondary: Grey #b3b3b3, Black #000000.
+ * Surfaces are black with a little white mixed in. Red side and good/bad hints use functional
+ * colours that aren't in the palette, because League's blue vs red sides need them.
+ * The booth is dark only, so :root and .dark share the same values.
+ */
+:root,
+.dark {
+    --c9-blue: #00aeef;
+    --c9-white: #ffffff;
+    --c9-grey: #b3b3b3;
+    --c9-black: #000000;
+
+    --background: var(--c9-black);
+    --foreground: var(--c9-white);
+    --card: color-mix(in oklab, var(--c9-white) 5%, var(--c9-black));
+    --card-foreground: var(--c9-white);
+    --popover: color-mix(in oklab, var(--c9-white) 7%, var(--c9-black));
+    --popover-foreground: var(--c9-white);
+    --primary: var(--c9-blue);
+    --primary-foreground: var(--c9-black);
+    --secondary: color-mix(in oklab, var(--c9-white) 12%, var(--c9-black));
+    --secondary-foreground: var(--c9-white);
+    --muted: color-mix(in oklab, var(--c9-white) 9%, var(--c9-black));
+    --muted-foreground: var(--c9-grey);
+    --accent: color-mix(in oklab, var(--c9-blue) 18%, var(--c9-black));
+    --accent-foreground: var(--c9-white);
+    --destructive: #ff4d5e;
+    --border: color-mix(in oklab, var(--c9-white) 14%, transparent);
+    --input: color-mix(in oklab, var(--c9-white) 18%, transparent);
+    --ring: var(--c9-blue);
+    --radius: 0.625rem;
+
+    /* League sides and hints */
+    --blue-side: var(--c9-blue);
+    --red-side: #ff4d5e;
+    --good: #3ddc97;
+    --bad: #ff4d5e;
+
+    --chart-1: var(--c9-blue);
+    --chart-2: var(--c9-grey);
+    --chart-3: var(--c9-white);
+    --chart-4: color-mix(in oklab, var(--c9-blue) 50%, var(--c9-black));
+    --chart-5: color-mix(in oklab, var(--c9-grey) 50%, var(--c9-black));
+    --sidebar: var(--card);
+    --sidebar-foreground: var(--c9-white);
+    --sidebar-primary: var(--c9-blue);
+    --sidebar-primary-foreground: var(--c9-black);
+    --sidebar-accent: var(--accent);
+    --sidebar-accent-foreground: var(--c9-white);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--c9-blue);
+}
+
+@theme inline {
+    --color-c9-blue: var(--c9-blue);
+    --color-c9-grey: var(--c9-grey);
+    --color-blue-side: var(--blue-side);
+    --color-red-side: var(--red-side);
+    --color-good: var(--good);
+    --color-bad: var(--bad);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    }
+  body {
+    @apply bg-background text-foreground;
+    }
+  button:not(:disabled), [role="button"]:not(:disabled) {
+    cursor: pointer;
+    }
+  html {
+    @apply font-sans;
+    }
+}

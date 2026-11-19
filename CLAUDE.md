@@ -32,6 +32,12 @@ generated/          Pipeline output + per-series cache. Git-ignored.
 - Shared code is consumed as TypeScript source (`exports` points at `src/index.ts`); no build step for packages.
 - Keep `packages/shared` free of DOM and Node imports so it runs in the browser, the pipeline and Vitest.
 
+### Booth UI (apps/booth)
+
+- **shadcn/ui** (style `radix-nova`, Tailwind v4, lucide icons, Geist font bundled from npm so it works offline). Components live in `src/components/ui/` and are ours to edit. Add more with `npx shadcn@4.23.0 add <name>` from `apps/booth`, then pin any new dependency to an exact version.
+- **Cloud9 palette** in `src/index.css`: C9 Blue `#00aeef` (primary), White `#ffffff`, Grey `#b3b3b3` (muted text), Black `#000000` (background; cards are black with a little white mixed in). Dark only (`<html class="dark">`). Use the tokens (`bg-primary`, `text-muted-foreground`, `text-blue-side`, `text-red-side`, `text-good`, `text-bad`), never raw hex in components. Red side and good/bad hints are the only off-palette colours, because League needs a red side.
+- **Routes** (react-router 7, `BrowserRouter`): `/` start, `/draft`, `/result`, `/leaderboard`, so browser back/forward works. Draft → result uses `replace` (back from a result goes to start, not into a finished draft), and so does "Play again". Reloading `/draft` or `/result` goes to `/` because game state is in memory. A result is saved to the leaderboard once per seed, even if revisited.
+
 ## Commands
 
 ```bash
@@ -42,8 +48,24 @@ npm run dev          # booth app at http://localhost:5173
 npm run build && npm run preview   # production build, what the booth runs
 npm test             # Vitest (shared logic)
 npm run typecheck
-npm run check-data   # fails if any data file is tracked or staged
+npm run check-data   # fails if any data file or .env is tracked or staged
+npm run crawl-soloq -- --region na   # Riot API → generated/soloq/{platform}/matches.jsonl (needs RIOT_API_KEY in .env)
+npm run stats-soloq -- --region na   # → generated/stats-soloq-{platform}.json
 ```
+
+### Solo queue crawler (Riot API)
+
+- Code: `packages/pipeline/src/riot/` (client, regions, match slimming, crawl, champion mapping), CLIs `crawl-soloq.ts` and `build-soloq-stats.ts`. Counting is shared with GRID in `counts.ts`.
+- **Ranked solo (queue 420) and Diamond+ only.** `--min-tier` can narrow to Master/GM/Challenger but never goes below Diamond. Keep it that way unless the user asks.
+- `RIOT_API_KEY` lives in `.env` (git-ignored, guarded by `check-data`). Never print it, log it or put it in a URL.
+- Crawl output is append-only and resumable; never delete `generated/soloq/` without asking (it can be hours of crawling).
+- Champions map to GRID ids by name via Data Dragon; unknown ones get `riot-{key}`.
+- Tests use a fake fetch and made-up matches; never call the real API from tests.
+
+### In-app data info and Riot notice
+
+- `apps/booth/src/components/DataInfo.tsx`: the "ⓘ Data" button (every screen) explains the sources in a few lines, and `RiotNotice` is the footer on every screen. **Keep Riot's "isn't endorsed by Riot Games" notice visible**; it's required by Riot's policies.
+- When the game starts using solo queue stats, change that section's "coming soon" tag to "in use" and say what it affects. Keep the panel short and in League terms, not stats jargon.
 
 Node: 20.19+ works (zstd via the `fzstd` fallback). Node 22.15+/24 decompresses with built-in `zlib` and is faster; `.nvmrc` says 24.
 

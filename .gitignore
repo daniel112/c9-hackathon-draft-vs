@@ -1,4 +1,9 @@
 node_modules/
+
+# Secrets (Riot API key)
+.env
+.env.*
+!.env.example
 dist/
 *.tsbuildinfo
 .DS_Store

@@ -10,18 +10,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "csv-parse/sync";
-import {
-  LANES,
-  type ChampLaneRow,
-  type DraftRow,
-  type Lane,
-  type LaneMatchupRow,
-  type Side,
-  type StatsFile,
-  type SynergyRow,
-} from "@draft-vs/shared";
+import { LANES, type DraftRow, type Side, type StatsFile } from "@draft-vs/shared";
 import { zstdLines } from "./zstd-lines";
 import { assignLanes, type TeamSlot } from "./lanes";
+import { comparePatch, Counter, countGames, type CountGame } from "./counts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const DATA = resolve(ROOT, process.env.STL_DATA_DIR ?? "../stl-hackathon-2026-grid-starter");
@@ -35,29 +27,9 @@ const readCsv = (rel: string): Row[] =>
     (r) => r.title === "lol",
   );
 
-const comparePatch = (a: string, b: string) => {
-  const [a1 = 0, a2 = 0] = a.split(".").map(Number);
-  const [b1 = 0, b2 = 0] = b.split(".").map(Number);
-  return a1 - b1 || a2 - b2;
-};
-
-/** Accumulate counts keyed by a string, keeping the row shape. */
-class Counter<T extends object> {
-  readonly rows = new Map<string, T>();
-  bump(key: string, init: () => T, update: (row: T) => void) {
-    let r = this.rows.get(key);
-    if (!r) this.rows.set(key, (r = init()));
-    update(r);
-  }
-}
-
-interface ValidGame {
+interface ValidGame extends CountGame {
   gameId: string;
   seriesId: string;
-  patch: string;
-  winner: string;
-  /** team_id → side and 5 champion ids in lane order */
-  teams: { teamId: string; side: Side; champs: string[] }[];
 }
 
 function loadGames(): ValidGame[] {
@@ -102,57 +74,6 @@ function loadGames(): ValidGame[] {
       return { teamId: t.teamId, side: t.side, champs };
     }),
   }));
-}
-
-function buildMetaStats(games: ValidGame[]) {
-  const champLane = new Counter<ChampLaneRow>();
-  const matchups = new Counter<LaneMatchupRow>();
-  const synergy = new Counter<SynergyRow>();
-  const gamesByPatch: Record<string, number> = {};
-  const sides: StatsFile["sides"] = { blue: { games: 0, wins: 0 }, red: { games: 0, wins: 0 } };
-
-  for (const g of games) {
-    gamesByPatch[g.patch] = (gamesByPatch[g.patch] ?? 0) + 1;
-    for (const t of g.teams) {
-      const won = t.teamId === g.winner ? 1 : 0;
-      sides[t.side].games++;
-      sides[t.side].wins += won;
-      t.champs.forEach((champ, i) => {
-        const lane = LANES[i]!;
-        champLane.bump(`${champ}|${g.patch}|${lane}`, () => ({ champ, patch: g.patch, lane, games: 0, wins: 0 }), (r) => {
-          r.games++;
-          r.wins += won;
-        });
-      });
-      for (let i = 0; i < 5; i++)
-        for (let j = i + 1; j < 5; j++) {
-          const [a, b] = [t.champs[i]!, t.champs[j]!].sort();
-          synergy.bump(`${a}|${b}|${g.patch}`, () => ({ a: a!, b: b!, patch: g.patch, games: 0, wins: 0 }), (r) => {
-            r.games++;
-            r.wins += won;
-          });
-        }
-    }
-    const [t1, t2] = g.teams as [ValidGame["teams"][0], ValidGame["teams"][0]];
-    for (let i = 0; i < 5; i++) {
-      const lane: Lane = LANES[i]!;
-      const c1 = t1.champs[i]!;
-      const c2 = t2.champs[i]!;
-      const [a, b] = c1 < c2 ? [c1, c2] : [c2, c1];
-      const aTeam = a === c1 ? t1.teamId : t2.teamId;
-      matchups.bump(`${lane}|${a}|${b}|${g.patch}`, () => ({ lane, a, b, patch: g.patch, games: 0, aWins: 0 }), (r) => {
-        r.games++;
-        r.aWins += g.winner === aTeam ? 1 : 0;
-      });
-    }
-  }
-  return {
-    gamesByPatch,
-    sides,
-    champLane: [...champLane.rows.values()],
-    laneMatchups: [...matchups.rows.values()],
-    synergy: [...synergy.rows.values()],
-  };
 }
 
 interface CachedDraft {
@@ -219,7 +140,7 @@ async function main() {
   mkdirSync(CACHE_DIR, { recursive: true });
   console.log(`data: ${DATA}`);
   const games = loadGames();
-  const meta = buildMetaStats(games);
+  const meta = countGames(games);
 
   const names = new Map(readCsv("meta/characters.csv").map((c) => [c.character_id!, c.name!]));
   const draft = META_ONLY ? [] : await buildDraftStats(games, names);
@@ -227,6 +148,7 @@ async function main() {
   const used = new Set([...meta.champLane.map((r) => r.champ), ...draft.map((r) => r.champ)]);
   const stats: StatsFile = {
     version: 1,
+    source: "grid",
     generatedAt: new Date().toISOString(),
     patches: Object.keys(meta.gamesByPatch).sort(comparePatch),
     totalGames: games.length,

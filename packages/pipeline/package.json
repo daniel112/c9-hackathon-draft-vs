@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build-stats": "tsx src/build-stats.ts"
+    "build-stats": "tsx src/build-stats.ts",
+    "crawl-soloq": "tsx src/crawl-soloq.ts",
+    "build-soloq-stats": "tsx src/build-soloq-stats.ts"
   },
   "dependencies": {
     "@draft-vs/shared": "*",
