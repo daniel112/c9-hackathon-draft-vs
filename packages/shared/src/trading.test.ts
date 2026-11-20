@@ -9,6 +9,7 @@ import {
   autoLanes,
   currentStep,
   pickChampion,
+  scoreDraft,
   newDraft,
   scoreTeam,
   swapLanes,
@@ -92,5 +93,43 @@ describe("no lanes during the draft", () => {
     d = pickChampion(idx, d, "c3"); // blue
     expect(d.teams.blue.order).toEqual(["c3"]);
     expect(d.teams.blue.picks).toEqual({ bot: "c3" });
+  });
+});
+
+describe("main role", () => {
+  it("is the lane a champion is most played in", () => {
+    expect(idx.mainRole("c2")).toEqual({ lane: "mid", share: 1 });
+    expect(idx.mainRole("nobody")).toBeUndefined();
+  });
+});
+
+describe("pro team history", () => {
+  const withTeams = new StatsIndex(
+    {
+      ...fixture,
+      teams: [{ id: "T", name: "Team T", games: 20, wins: 14 }],
+      // Team T: 10-0 on c0 (comfort pick), 8-2 when the enemy plays c5.
+      teamChamps: [
+        { team: "T", champ: "c0", games: 10, wins: 10, vsGames: 0, vsWins: 0 },
+        { team: "T", champ: "c5", games: 0, wins: 0, vsGames: 10, vsWins: 8 },
+      ],
+    },
+    "15.1",
+  );
+
+  it("comfort picks and good records against enemy picks raise the team's score", () => {
+    expect(withTeams.teamWinRate("T", "c0", "top")).toBeGreaterThan(withTeams.winRate("c0", "top"));
+    expect(withTeams.teamWinRate("T", "c1", "jungle")).toBeCloseTo(withTeams.winRate("c1", "jungle"));
+    expect(withTeams.teamVsRate("T", "c5")).toBeCloseTo((8 + 10) / 30);
+
+    const d = finished();
+    const blueTop = { ...d, teams: { ...d.teams, blue: { ...d.teams.blue, picks: { ...d.teams.blue.picks, top: "c0" } } } };
+    const plain = scoreDraft(withTeams, blueTop);
+    const team = scoreDraft(withTeams, { ...blueTop, teamIds: { blue: "T" } });
+    expect(plain.blue.teamHistory).toBe(0);
+    expect(team.blue.teamHistory).toBeGreaterThan(0);
+    expect(team.blue.champStrength).toBeGreaterThan(plain.blue.champStrength);
+    expect(team.blue.total).toBeGreaterThan(plain.blue.total);
+    expect(team.red.total).toBe(plain.red.total);
   });
 });

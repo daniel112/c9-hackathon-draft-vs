@@ -14,10 +14,11 @@ export const DRAFT_ORDER: readonly DraftStep[] = (
   ] as const
 ).map(([side, type], index) => ({ index, side, type }));
 
-export function newDraft(patch: string, playerSide: Side): DraftState {
+export function newDraft(patch: string, playerSide: Side, teamIds?: Partial<Record<Side, string>>): DraftState {
   return {
     patch,
     playerSide,
+    ...(teamIds ? { teamIds } : {}),
     step: 0,
     teams: { blue: { bans: [], order: [], picks: {} }, red: { bans: [], order: [], picks: {} } },
     taken: [],

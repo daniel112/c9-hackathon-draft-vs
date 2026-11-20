@@ -1,4 +1,4 @@
-import type { ChampId, Lane, StatsFile } from "./types";
+import type { ChampId, Lane, StatsFile, TeamChampRow, TeamInfo } from "./types";
 import { LANES } from "./types";
 
 export interface StatsOptions {
@@ -14,6 +14,8 @@ export interface StatsOptions {
   patchDecay: number;
   /** Matchup/synergy pairs are sparse, so patches outside the window still count at this weight. */
   pairOutsideWindowWeight: number;
+  /** Pseudo-games pulling a team's record with/against a champion toward the general rate. */
+  teamSmoothingK: number;
 }
 
 export const DEFAULT_STATS_OPTIONS: StatsOptions = {
@@ -23,6 +25,7 @@ export const DEFAULT_STATS_OPTIONS: StatsOptions = {
   patchWindow: 4,
   patchDecay: 0.6,
   pairOutsideWindowWeight: 0.3,
+  teamSmoothingK: 20,
 };
 
 interface Agg {
@@ -55,6 +58,8 @@ export class StatsIndex {
   private synergy = new Map<string, Agg>();
   private draft = new Map<ChampId, { bans: number; firstPicks: number }>();
   private windowGames = 0;
+  private teamChamps = new Map<string, TeamChampRow>(); // `${team}|${champ}`
+  readonly teamList: TeamInfo[];
   readonly sideWr: number;
 
   constructor(
@@ -94,6 +99,8 @@ export class StatsIndex {
       cur.firstPicks += r.firstPicks * pw;
       this.draft.set(r.champ, cur);
     }
+    for (const r of stats.teamChamps ?? []) this.teamChamps.set(`${r.team}|${r.champ}`, r);
+    this.teamList = stats.teams ?? [];
     const s = stats.sides.blue;
     this.sideWr = s.games ? s.wins / s.games : 0.5;
   }
@@ -158,9 +165,51 @@ export class StatsIndex {
     return { wr: smooth(agg.wins, agg.games, this.opts.pairSmoothingK), games: agg.games };
   }
 
+  teamName = (team: string) => this.teamList.find((t) => t.id === team)?.name ?? team;
+
+  /** A team's raw record with and against a champion (all patches). */
+  teamRecord(team: string, champ: ChampId): { games: number; wins: number; vsGames: number; vsWins: number } {
+    return this.teamChamps.get(`${team}|${champ}`) ?? { games: 0, wins: 0, vsGames: 0, vsWins: 0 };
+  }
+
+  /**
+   * Win rate of this champion for this team: the team's own record pulled toward the general win rate.
+   * Comfort picks a team wins with score higher; champions it has never played score the general rate.
+   */
+  teamWinRate(team: string, champ: ChampId, lane?: Lane): number {
+    const r = this.teamRecord(team, champ);
+    const k = this.opts.teamSmoothingK;
+    return (r.wins + this.winRate(champ, lane) * k) / (r.games + k);
+  }
+
+  /** How this team does when the opponent plays this champion, pulled toward 50%. */
+  teamVsRate(team: string, champ: ChampId): number {
+    const r = this.teamRecord(team, champ);
+    return smooth(r.vsWins, r.vsGames, this.opts.teamSmoothingK);
+  }
+
   /** Games this champion has in a lane across all patches (role familiarity). */
   roleGames(champ: ChampId, lane: Lane): number {
     return this.champLaneAll.get(`${champ}|${lane}`)?.games ?? 0;
+  }
+
+  /**
+   * The lane this champion is most played in, across all patches, with its share of the champion's games.
+   * It's what players expect the champion to play, not where it will end up. Undefined with no games.
+   */
+  mainRole(champ: ChampId): { lane: Lane; share: number } | undefined {
+    let lane: Lane | undefined;
+    let most = 0;
+    let total = 0;
+    for (const l of LANES) {
+      const g = this.roleGames(champ, l);
+      total += g;
+      if (g > most) {
+        most = g;
+        lane = l;
+      }
+    }
+    return lane ? { lane, share: most / total } : undefined;
   }
 
   /** The open lane this champion is most played in (all patches). */

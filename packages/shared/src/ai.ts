@@ -1,7 +1,7 @@
 import type { ChampId, DraftState, Lane } from "./types";
 import { currentStep, openLanes } from "./draft";
 import { pickChampion } from "./lanes";
-import { scoreDraft, scoreTeam } from "./scoring";
+import { scoreDraft, scoreSide } from "./scoring";
 import type { StatsIndex } from "./stats";
 import type { Rng } from "./rng";
 
@@ -29,16 +29,28 @@ export function aiMove(idx: StatsIndex, d: DraftState, level: AiLevel, rng: Rng)
   const enemy = side === "blue" ? "red" : "blue";
   const pool = idx.pool().filter((c) => !d.taken.includes(c));
   if (pool.length === 0) throw new Error("no champions left");
-  const top = pool.slice(0, CANDIDATES);
+  // Pro draft: a team's own comfort picks are always candidates, even outside the most-played 40.
+  const myTeam = d.teamIds?.[side];
+  const enemyTeam = d.teamIds?.[enemy];
+  const comfort = (team: string | undefined) => (team ? pool.filter((c) => idx.teamRecord(team, c).games >= 2) : []);
+  const top = [...new Set([...pool.slice(0, CANDIDATES), ...comfort(myTeam), ...comfort(enemyTeam)])];
+  /** share of a team's games it played this champion in (0 without a team) */
+  const teamUse = (team: string | undefined, c: ChampId) => {
+    if (!team) return 0;
+    const total = idx.teamList.find((t) => t.id === team)?.games ?? 0;
+    return total ? idx.teamRecord(team, c).games / total : 0;
+  };
 
   if (step.type === "ban") {
-    if (level === "easy") return { champ: rng.weighted(top, (c) => idx.banRate(c) + idx.pickRate(c) + 0.01) };
+    if (level === "easy")
+      return { champ: rng.weighted(top, (c) => idx.banRate(c) + idx.pickRate(c) + teamUse(enemyTeam, c) + 0.01) };
     const enemyOpen = openLanes(d, enemy);
-    // Ban what the enemy would most like to pick next, with a little noise.
+    // Ban what the enemy would most like to pick next (their comfort picks in a pro draft), with a little noise.
     const value = (c: ChampId) => {
       const lane = idx.bestLane(c, enemyOpen);
-      const strength = lane ? idx.winRate(c, lane) - 0.5 : 0;
-      return strength * 2 + idx.banRate(c) + idx.pickRate(c) + rng.next() * (level === "hard" ? 0.02 : 0.08);
+      const wr = enemyTeam ? idx.teamWinRate(enemyTeam, c, lane) : lane ? idx.winRate(c, lane) : 0.5;
+      const strength = lane ? wr - 0.5 : 0;
+      return strength * 2 + idx.banRate(c) + idx.pickRate(c) + teamUse(enemyTeam, c) + rng.next() * (level === "hard" ? 0.02 : 0.08);
     };
     return { champ: maxBy(top, value) };
   }
@@ -47,7 +59,7 @@ export function aiMove(idx: StatsIndex, d: DraftState, level: AiLevel, rng: Rng)
   if (level === "easy") {
     // Prefer champions that actually play an open lane.
     const fits = top.filter((c) => open.some((l) => idx.roleGames(c, l) >= MIN_ROLE_GAMES));
-    return { champ: rng.weighted(fits.length ? fits : top, (c) => idx.pickRate(c) + 0.01) };
+    return { champ: rng.weighted(fits.length ? fits : top, (c) => idx.pickRate(c) + teamUse(myTeam, c) + 0.01) };
   }
 
   let best: AiMove = { champ: top[0]! };
@@ -64,7 +76,7 @@ export function aiMove(idx: StatsIndex, d: DraftState, level: AiLevel, rng: Rng)
             const r = scoreDraft(idx, next);
             return r[side].total - r[enemy].total;
           })()
-        : scoreTeam(idx, side, next.teams[side], next.teams[enemy]).total;
+        : scoreSide(idx, next, side).total;
     const noisy = v + rng.next() * (level === "hard" ? 0.3 : 10);
     if (noisy > bestValue) {
       bestValue = noisy;

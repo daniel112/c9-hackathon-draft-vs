@@ -49,6 +49,27 @@ export interface DraftRow {
   firstPicks: number;
 }
 
+/** A pro team (GRID team_id). Only in GRID stats. */
+export interface TeamInfo {
+  id: string;
+  name: string;
+  games: number;
+  wins: number;
+}
+
+/**
+ * One team's history with one champion, all patches (a team's comfort picks outlast patches).
+ * games/wins: the team played it. vsGames/vsWins: the opponent played it (wins = this team won).
+ */
+export interface TeamChampRow {
+  team: string;
+  champ: ChampId;
+  games: number;
+  wins: number;
+  vsGames: number;
+  vsWins: number;
+}
+
 export interface StatsFile {
   version: 1;
   /** Where the counts came from. Missing in older files means "grid". */
@@ -67,6 +88,9 @@ export interface StatsFile {
   laneMatchups: LaneMatchupRow[];
   synergy: SynergyRow[];
   draft: DraftRow[];
+  /** Pro teams and their champion history (GRID only; missing for solo queue). */
+  teams?: TeamInfo[];
+  teamChamps?: TeamChampRow[];
 }
 
 // ---------- draft ----------
@@ -98,6 +122,8 @@ export interface DraftState {
   teams: Record<Side, TeamDraft>;
   /** champions no longer available (picked or banned by anyone) */
   taken: ChampId[];
+  /** Pro draft: the pro team (GRID team_id) each side plays as. Its history adjusts that side's score. */
+  teamIds?: Partial<Record<Side, string>>;
 }
 
 // ---------- scoring & sim ----------
@@ -107,6 +133,8 @@ export interface ScoreBreakdown {
   laneMatchups: number;
   synergy: number;
   side: number;
+  /** Pro draft only: how this team has done with its picks' opponents (0 without a team) */
+  teamHistory: number;
   total: number;
 }
 

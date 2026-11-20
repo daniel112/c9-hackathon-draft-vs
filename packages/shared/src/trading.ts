@@ -10,7 +10,7 @@
 import type { ChampId, DraftState, Lane, Side } from "./types";
 import { LANES } from "./types";
 import { isDraftDone } from "./draft";
-import { scoreDraft, scoreTeam } from "./scoring";
+import { scoreDraft, scoreSide } from "./scoring";
 import type { StatsIndex } from "./stats";
 import type { AiLevel } from "./ai";
 
@@ -57,7 +57,7 @@ export function aiTrade(idx: StatsIndex, d: DraftState, side: Side, level: AiLev
   const champs = LANES.map((l) => d.teams[side].picks[l]!);
   const value = (picks: DraftState["teams"]["blue"]["picks"]) => {
     const next = { ...d, teams: { ...d.teams, [side]: { ...d.teams[side], picks } } };
-    if (level === "normal") return scoreTeam(idx, side, next.teams[side], next.teams[enemy]).total;
+    if (level === "normal") return scoreSide(idx, next, side).total;
     const r = scoreDraft(idx, next);
     return r[side].total - r[enemy].total;
   };

@@ -25,7 +25,7 @@ lol/events_*.zst    ┘                      zstd-lines.ts                │
 
 ## Sources
 
-The game currently uses **one source: GRID** (below). An optional second source, ranked solo queue from the Riot API, can be crawled and built but isn't loaded by the game yet. See [Source 2](#source-2-riot-api-ranked-solo-queue-diamond).
+There are **two sources**, chosen per game on the start screen: **GRID** pro matches (Pro draft, below) and ranked solo queue from the Riot API (Solo queue draft, see [Source 2](#source-2-riot-api-ranked-solo-queue-diamond)). They are never mixed.
 
 GRID comes from the hackathon data repo [`stl-hackathon-2026-grid-starter`](https://github.com/cloud9esports/stl-hackathon-2026-grid-starter). The pipeline reads it in place and never copies it.
 
@@ -103,6 +103,8 @@ Each series' extract is cached in `generated/cache/draft-{seriesId}.json`, so re
 | `laneMatchups` | 4,956 |
 | `synergy` | 20,577 |
 | `draft` (bans, firstPicks) | 2,458 |
+| `teams` (id, name, games, wins) | 45 |
+| `teamChamps` (team × champion: games, wins with it; vsGames, vsWins against it) | 4,145 |
 
 About 3.5 MB on disk and about 270 KB gzipped. Champions are keyed by GRID `character_id`, not by name.
 
@@ -159,7 +161,10 @@ Points are `(winRate − 50%) × 100`, so a 53% win rate is worth +3 points. Eac
 | Lane matchups | Σ over lanes where both sides have picked: points(my champion vs theirs) | 1 |
 | Team synergy | Σ over the 10 teammate pairs: points(pair win rate) | 0.3 |
 | Side advantage | ± points(blue side win rate) × 0.5. Blue wins 52.9%, so about +1.5 for blue and −1.5 for red | 1 |
+| Team history (Pro draft only) | Σ over the enemy's picks: points(your team's record against that champion, pulled toward 50% with k = 20) | 0.5 |
 | **Draft score** | **50 + the sum of the above** | |
+
+**Pro draft teams.** When a side plays as a pro team, Champion strength uses that team's win rate with each champion instead of the general one: `(teamWins + generalWinRate × 20) / (teamGames + 20)`, all patches. Team records come from `meta/games.csv` + `meta/rosters.csv` (`teamChamps` in `stats.json`). Code: `teamWinRate`, `teamVsRate` in `StatsIndex`, weight `teamHistory` and option `teamSmoothingK`.
 
 Partial drafts score fine (empty lanes count 0), which is how the live score updates during the draft.
 
@@ -176,6 +181,7 @@ Partial drafts score fine (empty lanes count 0), which is how the live score upd
   - Normal: picks whatever most improves its own score, with some randomness.
   - Hard: picks whatever most improves the score *gap*, so it also counters you, and it bans your strongest options.
 - **Simulation** ([`sim.ts`](../packages/shared/src/sim.ts)) currently uses only the final win chance plus a seeded random roll. Its events (grubs, drakes, Baron and so on) follow a fixed script, not real data yet. Planned: champion gold curves and objective timings from the event files.
+- **Usual role** (`StatsIndex.mainRole`): the lane with the most pro games for a champion across all patches, and its share. Used for the champion list's role filter and the card tooltip.
 - **Champion cards** show the windowed win rate, pick rate, a ▲/▼ matchup hint against the enemy already in that lane, and a "low data" tag when a champion has fewer than 10 weighted games.
 
 ## What needs the data repo
@@ -191,7 +197,7 @@ The booth machine only needs the built `apps/booth/dist/` folder.
 
 ## Source 2: Riot API, ranked solo queue (Diamond+)
 
-An optional second dataset, built separately so it never mixes with the GRID numbers. **The game doesn't load it yet.** The output has the same `StatsFile` shape, with `source: "soloq"`, so wiring it in is mostly a question of which file to fetch.
+An optional second dataset, built separately so it never mixes with the GRID numbers. Players pick it on the start screen as **Solo queue draft**. The output has the same `StatsFile` shape, with `source: "soloq"`, so all scoring code works on it unchanged. The Vite plugin serves `generated/stats-soloq-{SOLOQ_PLATFORM}.json` (default `na1`) as `/stats-soloq.json` and copies it into the build; if it's missing, the option is disabled.
 
 ### What it collects
 
@@ -228,6 +234,25 @@ You can stop a crawl at any time and rerun it; nothing already saved is download
 - **Bans:** counted once per game per champion. `firstPicks` is always 0: solo queue match data has no pick order.
 - **`sourceInfo`** records the platform, tiers, match count, date range and Data Dragon version.
 
+### Publishing (Firebase Hosting data site)
+
+Live: Firebase project `c9-hackathon`, data site https://c9-hackathon-data.web.app/soloq/manifest.json (NA, 1,000 games, published 2026-11-19).
+
+Code: [`publish-soloq.ts`](../packages/pipeline/src/publish-soloq.ts), config in [`firebase.json`](../firebase.json).
+
+```
+generated/stats-soloq-na1.json ──npm run publish-soloq──► generated/publish/soloq/          ──firebase deploy──► https://<project>-data.web.app/soloq/
+                                                            manifest.json                                       manifest.json         (no-cache)
+                                                            stats-soloq-na1-<version>.json                      stats-soloq-na1-…json (cached 1 year)
+```
+
+- The "data" site is a second Firebase Hosting site in the same project, separate from the app, so new data never needs an app deploy. It only serves the files in `generated/publish/` (git-ignored).
+- The script refuses anything that isn't solo queue stats: a stats file with `source` other than `"soloq"`, any team data, or any extra file in the folder (for example `stats.json`, `matches.jsonl`, icons).
+- `manifest.json` lists the current file for every published region (regions are merged, older versions of a region are deleted). The stats file name includes its build time, so browsers can cache it forever and still see new data via the manifest.
+- Responses allow any origin (CORS), so the app can be hosted anywhere, and carry `noindex`.
+- The app ([`lib/stats.ts`](../apps/booth/src/lib/stats.ts)) loads `VITE_SOLOQ_URL` + `manifest.json`, then the region's file (`VITE_SOLOQ_REGION`, default `na1`), with a 5-second timeout. On any failure it uses the bundled `/stats-soloq.json`, and without either the Solo queue option is disabled.
+- Why Hosting and not Firestore or Cloud Storage: the app needs the whole file at once (Firestore documents max out at 1 MB and are billed per read), and Cloud Storage needs the paid Blaze plan. Hosting is free and served from a CDN.
+
 ### Terms
 
 Riot API data is covered by the [Riot Developer Policies](https://developer.riotgames.com/policies/general), not the GRID license. A development key is for building only; register the project before showing it publicly. Riot's "isn't endorsed by Riot Games" notice is shown in the footer of every screen and in the in-app "ⓘ Data" panel ([`DataInfo.tsx`](../apps/booth/src/components/DataInfo.tsx)), which also tells players in a few lines which data is used. Keep `RIOT_API_KEY` in `.env` only.
@@ -241,6 +266,17 @@ Not stats, but also external data: the official champion squares from Riot's [Da
 - Icons already on disk are skipped, so reruns are instant and work offline. If Data Dragon can't be reached, the step is skipped with a message and the app shows initials.
 - The Vite plugin serves `/icons/…` in dev and copies the files into `dist/icons/`, so the booth never needs the internet.
 - Icons are Riot's artwork, used under Riot's policies for free fan projects. They stay in git-ignored `generated/` and are never committed.
+
+## Team logos
+
+GRID has no team logos (team metadata and feeds only carry ids and names), so they come from Leaguepedia. The logo images **are committed** in `team-logos/` (see [its README](../team-logos/README.md) for source and attribution). Only `team-logos/SOURCES.tsv` stays local, because it lists GRID team names.
+
+- `npm run team-logos` downloads missing logos from [Leaguepedia](https://lol.fandom.com) (public wiki API, no key) into `team-logos/{team_id}.png`. It maps each GRID team name to a Leaguepedia team page through Leaguepedia's redirect table, dropping sponsor words if needed ("Cloud9 Kia" → Cloud9, "DN FREECS" → DN SOOPers), then takes that page's logo at 128 px. Code: [`team-logos.ts`](../packages/pipeline/src/team-logos.ts). Rerun it when new teams appear in the data.
+- Leaguepedia rate-limits anonymous use, so the script paces itself and waits when limited; a full run takes a few minutes. Existing files are never overwritten, so hand-made overrides (such as an official Cloud9 logo) win; delete a file to re-download it.
+- Teams Leaguepedia has no logo for keep the monogram. Team ids are in the data repo's `meta/teams.csv` (Cloud9 Kia is `47351`).
+- The Vite plugin serves them at `/team-logos/…` in dev and copies them into `dist/team-logos/`, so the booth stays offline.
+- `TeamLogo` ([`TeamLogo.tsx`](../apps/booth/src/components/TeamLogo.tsx)) shows the logo next to team names on the start screen, draft panels, result header and leaderboard. Without a file it shows a monogram badge (C9, G2, T1, HL, 100…).
+- Not used: the LoL Esports API (lolesports.com's backend) only works with lolesports.com's own website key, which isn't ours to use.
 
 ## Adding another data source later
 

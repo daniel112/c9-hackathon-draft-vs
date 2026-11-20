@@ -1,5 +1,6 @@
 import Dexie, { liveQuery, type Table } from "dexie";
 import { useEffect, useState } from "react";
+import type { DataSource } from "./stats";
 
 export interface LeaderboardEntry {
   id?: number;
@@ -8,8 +9,14 @@ export interface LeaderboardEntry {
   score: number;
   won: boolean;
   mode: string;
+  /** which data the draft used; missing on rows saved before solo queue existed (= "pro") */
+  source?: DataSource;
   patch: string;
   champions: string[];
+  /** Pro draft: "Cloud9 Kia vs T1" */
+  matchup?: string;
+  /** Pro draft: [your team id, opponent team id], for logos */
+  teamIds?: [string, string];
   createdAt: number;
 }
 
@@ -34,33 +41,38 @@ export async function saveEntry(e: Omit<LeaderboardEntry, "id" | "createdAt">): 
 
 export type Range = "today" | "all";
 
-/** Live-updating top N (updates when any tab on this machine writes). */
-export function useLeaderboard(limit = 10, range: Range = "all"): LeaderboardEntry[] {
+export const entrySource = (e: LeaderboardEntry): DataSource => e.source ?? "pro";
+
+/**
+ * Live-updating top N (updates when any tab on this machine writes).
+ * Pro and solo queue scores come from different data, so each has its own board.
+ */
+export function useLeaderboard(limit = 10, range: Range = "all", source: DataSource = "pro"): LeaderboardEntry[] {
   const [rows, setRows] = useState<LeaderboardEntry[]>([]);
   useEffect(() => {
     const since = range === "today" ? new Date().setHours(0, 0, 0, 0) : 0;
     const sub = liveQuery(async () => {
       try {
-        const top = await db.entries.orderBy("score").reverse().filter((e) => e.createdAt >= since).limit(limit).toArray();
+        const top = await db.entries.orderBy("score").reverse().filter((e) => e.createdAt >= since && entrySource(e) === source).limit(limit).toArray();
         return top;
       } catch {
         return [];
       }
     }).subscribe({ next: setRows, error: () => setRows([]) });
     return () => sub.unsubscribe();
-  }, [limit, range]);
+  }, [limit, range, source]);
   return rows;
 }
 
 /** Admin: export all rows as CSV text (local only; leaderboard rows are not GRID data). */
 export async function exportCsv(): Promise<string> {
   const rows = await db.entries.orderBy("createdAt").toArray();
-  const head = "nickname,score,won,mode,patch,champions,createdAt";
+  const head = "nickname,score,won,mode,source,patch,champions,createdAt";
   const esc = (s: string) => `"${s.replaceAll('"', '""')}"`;
   return [
     head,
     ...rows.map((r) =>
-      [esc(r.nickname), r.score, r.won, r.mode, r.patch, esc(r.champions.join(" / ")), new Date(r.createdAt).toISOString()].join(","),
+      [esc(r.nickname), r.score, r.won, r.mode, entrySource(r), r.patch, esc(r.champions.join(" / ")), new Date(r.createdAt).toISOString()].join(","),
     ),
   ].join("\n");
 }
