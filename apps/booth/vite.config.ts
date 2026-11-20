@@ -13,6 +13,9 @@ const ICONS = fileURLToPath(new URL("../../generated/icons/", import.meta.url));
 const MISSING = "generated/stats.json not found. Run `npm run stats` from the repo root first.";
 /** Champion ids are GRID UUIDs or riot-{key}; nothing else is served. */
 const ICON_NAME = /^[A-Za-z0-9-]+\.png$/;
+/** Champion splash art for the draft banners: generated/icons/splash/{championId}.jpg (Riot art, git-ignored). */
+const SPLASH = ICONS + "splash/";
+const SPLASH_NAME = /^[A-Za-z0-9-]+\.jpg$/;
 /** Pro team logos, {team_id}.png. Teams' trademarks: the folder is git-ignored and filled locally (see docs/data.md). */
 const TEAM_LOGOS = fileURLToPath(new URL("../../team-logos/", import.meta.url));
 
@@ -50,6 +53,19 @@ function statsJson(): Plugin {
         res.setHeader("Content-Type", "image/png");
         res.end(readFileSync(file));
       });
+      // Registered before "/icons" so splash requests don't fall into the icon handler.
+      server.middlewares.use("/icons/splash", (req, res) => {
+        const name = basename((req.url ?? "").split("?")[0]!);
+        const file = SPLASH + name;
+        if (!SPLASH_NAME.test(name) || !existsSync(file)) {
+          res.statusCode = 404;
+          res.end();
+          return;
+        }
+        res.setHeader("Content-Type", "image/jpeg");
+        res.setHeader("Cache-Control", "max-age=3600");
+        res.end(readFileSync(file));
+      });
       server.middlewares.use("/icons", (req, res) => {
         const name = basename((req.url ?? "").split("?")[0]!);
         const file = ICONS + name;
@@ -71,6 +87,8 @@ function statsJson(): Plugin {
       const icons = existsSync(ICONS) ? readdirSync(ICONS).filter((f) => ICON_NAME.test(f)) : [];
       if (!icons.length) this.warn("No champion icons in generated/icons. Run `npm run icons`; the app will show initials.");
       for (const f of icons) this.emitFile({ type: "asset", fileName: `icons/${f}`, source: readFileSync(ICONS + f) });
+      const splashes = existsSync(SPLASH) ? readdirSync(SPLASH).filter((f) => SPLASH_NAME.test(f)) : [];
+      for (const f of splashes) this.emitFile({ type: "asset", fileName: `icons/splash/${f}`, source: readFileSync(SPLASH + f) });
       const logos = existsSync(TEAM_LOGOS) ? readdirSync(TEAM_LOGOS).filter((f) => ICON_NAME.test(f)) : [];
       for (const f of logos) this.emitFile({ type: "asset", fileName: `team-logos/${f}`, source: readFileSync(TEAM_LOGOS + f) });
     },

@@ -54,6 +54,10 @@ export async function fetchLaneIcons(dir = ICON_DIR, fetchBytes: FetchBytes = de
   return out;
 }
 
+/** Champion splash art framed on the champion (good for wide banners). Not versioned on Data Dragon. */
+export const splashUrl = (ddId: string) => `https://ddragon.leagueoflegends.com/cdn/img/champion/centered/${ddId}_0.jpg`;
+export const SPLASH_DIR = resolve(ICON_DIR, "splash");
+
 export const iconUrl = (version: string, ddId: string) =>
   `https://ddragon.leagueoflegends.com/cdn/${version}/img/champion/${ddId}.png`;
 
@@ -86,7 +90,10 @@ export async function fetchIcons(opts: {
   dir?: string;
   fetchBytes?: FetchBytes;
   concurrency?: number;
+  /** "icon" (square, .png, default) or "splash" (banner art, .jpg) */
+  kind?: "icon" | "splash";
 }): Promise<IconSummary> {
+  const splash = opts.kind === "splash";
   const dir = opts.dir ?? ICON_DIR;
   const fetchBytes = opts.fetchBytes ?? defaultFetchBytes;
   mkdirSync(dir, { recursive: true });
@@ -100,7 +107,7 @@ export async function fetchIcons(opts: {
       summary.unknown.push(c.name);
       continue;
     }
-    const file = resolve(dir, `${c.id}.png`);
+    const file = resolve(dir, `${c.id}.${splash ? "jpg" : "png"}`);
     if (existsSync(file) && statSync(file).size > 0) summary.cached++;
     else todo.push({ champ: c, ddId, file });
   }
@@ -110,7 +117,16 @@ export async function fetchIcons(opts: {
     while (next < todo.length) {
       const t = todo[next++]!;
       try {
-        writeFileSync(t.file, await fetchBytes(iconUrl(opts.dd.version, t.ddId)));
+        let bytes: Uint8Array;
+        if (!splash) bytes = await fetchBytes(iconUrl(opts.dd.version, t.ddId));
+        else
+          try {
+            bytes = await fetchBytes(splashUrl(t.ddId));
+          } catch {
+            // A few champions (e.g. Fiddlesticks) have no "centered" art; use the regular splash.
+            bytes = await fetchBytes(splashUrl(t.ddId).replace("/centered/", "/splash/"));
+          }
+        writeFileSync(t.file, bytes);
         summary.downloaded++;
       } catch (e) {
         summary.failed.push(`${t.champ.name} (${(e as Error).message})`);
@@ -133,6 +149,9 @@ export async function updateIcons(log: (s: string) => void = console.log) {
     log(`icons: ${s.downloaded} downloaded, ${s.cached} already present (Data Dragon ${dd.version}) → ${ICON_DIR}`);
     if (s.unknown.length) log(`  no Data Dragon match: ${s.unknown.join(", ")}`);
     if (s.failed.length) log(`  failed: ${s.failed.join(", ")}`);
+    const sp = await fetchIcons({ champions, dd, dir: SPLASH_DIR, kind: "splash" });
+    log(`icons: ${sp.downloaded} splash arts downloaded, ${sp.cached} already present → ${SPLASH_DIR}`);
+    if (sp.failed.length) log(`  splash failed: ${sp.failed.join(", ")}`);
     const lanes = await fetchLaneIcons();
     if (lanes.downloaded) log(`icons: ${lanes.downloaded} lane icons downloaded`);
     if (lanes.failed.length) log(`  lane icons failed: ${lanes.failed.join(", ")}`);

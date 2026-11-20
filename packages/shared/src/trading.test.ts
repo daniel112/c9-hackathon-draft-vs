@@ -9,6 +9,7 @@ import {
   autoLanes,
   currentStep,
   pickChampion,
+  recommendBans,
   scoreDraft,
   newDraft,
   scoreTeam,
@@ -131,5 +132,28 @@ describe("pro team history", () => {
     expect(team.blue.champStrength).toBeGreaterThan(plain.blue.champStrength);
     expect(team.blue.total).toBeGreaterThan(plain.blue.total);
     expect(team.red.total).toBe(plain.red.total);
+  });
+});
+
+describe("ban recommendations", () => {
+  it("recommends banning what the enemy team is best at", () => {
+    // Team E (red) is 12-0 on c3; everything else is equal in general.
+    const withTeams = new StatsIndex(
+      {
+        ...fixture,
+        teams: [{ id: "E", name: "Enemy", games: 20, wins: 12 }],
+        teamChamps: [{ team: "E", champ: "c3", games: 12, wins: 12, vsGames: 0, vsWins: 0 }],
+      },
+      "15.1",
+    );
+    const d = { ...newDraft("15.1", "blue", { red: "E" }) };
+    const recs = recommendBans(withTeams, d, "blue", 3);
+    expect(recs[0]?.champ).toBe("c3");
+    expect(recs[0]!.threat).toBeGreaterThan(0);
+    // Without the enemy team, c3 has no special threat.
+    const plain = recommendBans(withTeams, newDraft("15.1", "blue"), "blue", 3);
+    expect(plain.some((r) => r.champ === "c3" && r.threat > recs[0]!.threat)).toBe(false);
+    // Banned/picked champions are never recommended.
+    expect(recommendBans(withTeams, { ...d, taken: ["c3"] }, "blue").some((r) => r.champ === "c3")).toBe(false);
   });
 });

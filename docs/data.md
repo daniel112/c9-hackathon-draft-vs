@@ -175,6 +175,7 @@ Partial drafts score fine (empty lanes count 0), which is how the live score upd
 ## Where else the stats are used
 
 - **Lanes during the draft**: picks have no lane until the [trading phase](game-rules.md#2-trading-phase-flex-swaps). For scoring, each team's champions are fitted to lanes by maximising Σ log P(lane | champion) from pro role history ([`lanes.ts`](../packages/shared/src/lanes.ts)).
+- **Suggested bans** ([`recommend.ts`](../packages/shared/src/recommend.ts)): for each available champion, add it to the enemy's picks (lanes re-fitted) and measure the change in the enemy's score lead, including team history in Pro draft. The top three with a positive swing are shown. Takes a few milliseconds.
 - **AI trades** ([`trading.ts`](../packages/shared/src/trading.ts)) try all 120 lane arrangements of the AI's five champions and keep the best (own score for Normal, score gap for Hard).
 - **AI** ([`ai.ts`](../packages/shared/src/ai.ts)) chooses from the 40 most-played available champions.
   - Easy: random, weighted by pick and ban rate.
@@ -261,6 +262,7 @@ Riot API data is covered by the [Riot Developer Policies](https://developer.riot
 
 Not stats, but also external data: the official champion squares from Riot's [Data Dragon](https://ddragon.leagueoflegends.com/api/versions.json) (public, no key). Code: [`icons.ts`](../packages/pipeline/src/icons.ts).
 
+- Splash art for the draft banners: Data Dragon's "centered" art (`cdn/img/champion/centered/{id}_0.jpg`, framed on the champion; the regular splash if a champion has none), saved as `generated/icons/splash/{championId}.jpg`. About 18 MB for 174 champions; downloaded by the same `npm run icons` and bundled into `dist/icons/splash/`.
 - Lane icons: Riot's five position icons, from [CommunityDragon](https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-clash/global/default/assets/images/position-selector/positions/), saved as `generated/icons/lane-{lane}.png` and shown in white.
 - `npm run icons` (and the end of `npm run stats`) takes every champion in `generated/stats*.json`, finds its Data Dragon id by name (for example Wukong is `MonkeyKing`), and downloads `cdn/{version}/img/champion/{id}.png` to `generated/icons/{championId}.png`. All 155 GRID champions match; about 4.5 MB.
 - Icons already on disk are skipped, so reruns are instant and work offline. If Data Dragon can't be reached, the step is skipped with a message and the app shows initials.

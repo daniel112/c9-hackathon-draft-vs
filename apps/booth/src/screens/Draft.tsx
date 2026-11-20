@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeftRight, Check, Search, Star, X } from "lucide-react";
+import { ArrowLeftRight, Ban, Check, Search, Star, UserRound, X } from "lucide-react";
 import {
   DRAFT_ORDER,
   LANES,
@@ -13,6 +13,7 @@ import {
   newDraft,
   openLanes,
   pickChampion,
+  recommendBans,
   scoreDraft,
   swapLanes,
   tradesOpen,
@@ -34,6 +35,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { ChampionIcon } from "../components/ChampionIcon";
+import { ChampionSplash } from "../components/ChampionSplash";
 import { LaneIcon } from "../components/LaneIcon";
 import { TeamLogo } from "../components/TeamLogo";
 import type { Session } from "../App";
@@ -68,6 +70,8 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
   /** Pro draft: only show champions the viewing team has played */
   const [teamPool, setTeamPool] = useState(false);
   const [timeLeft, setTimeLeft] = useState(TURN_SECONDS);
+  /** Champion the current human has clicked (hovered) but not locked in yet. */
+  const [hovered, setHovered] = useState<ChampId>();
 
   const [trade, setTrade] = useState<Trade>();
 
@@ -92,6 +96,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
     if (!step) return;
     const next = pickChampion(idx, draft, champ);
     setDraft(next);
+    setHovered(undefined);
     setQuery("");
     setTimeLeft(TURN_SECONDS);
     if (isDraftDone(next)) {
@@ -118,12 +123,11 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft, isAiTurn]);
 
-  // Human turn timer: on timeout, auto-pick a sensible champion.
+  // Human turn timer: on timeout, lock in the hovered champion, or a sensible random one if none.
   useEffect(() => {
     if (!step || isAiTurn) return;
     if (timeLeft <= 0) {
-      const m = aiMove(idx, draft, "easy", rng);
-      act(m.champ);
+      act(hovered && !draft.taken.includes(hovered) ? hovered : aiMove(idx, draft, "easy", rng).champ);
       return;
     }
     const t = setTimeout(() => setTimeLeft((s) => s - 1), 1000);
@@ -183,12 +187,42 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
     return team ? idx.teamName(team) : undefined;
   };
 
-  /** Pro draft: whose team history the cards show (yours vs AI; the picking player's in vs Friend). */
-  const viewSide: Side = session.mode === "local" ? (step?.side ?? session.playerSide) : session.playerSide;
-  const viewTeam = session.teamIds?.[viewSide];
-  const viewTeamName = viewTeam ? idx.teamName(viewTeam) : undefined;
+  const humanTurn = !!step && !isAiTurn;
+  const lockIn = () => {
+    if (humanTurn && hovered && !draft.taken.includes(hovered)) act(hovered);
+  };
+  // Enter locks in the hovered champion (unless typing in the search box).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Enter" && !(e.target instanceof HTMLInputElement)) lockIn();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   const enemyOf = (s: Side): Side => (s === "blue" ? "red" : "blue");
+  /** The human whose turn it is (vs Friend: the current drafter; vs AI: you). */
+  const actingSide: Side = session.mode === "local" ? (step?.side ?? session.playerSide) : session.playerSide;
+  /** A human is banning right now. */
+  const banning = step?.type === "ban" && !isAiTurn;
+  /**
+   * Pro draft: whose team history the cards show. When picking, your own team's;
+   * when banning, the opposing team's, so you can see what they're good at.
+   */
+  const viewSide: Side = banning ? enemyOf(actingSide) : actingSide;
+  const viewTeam = session.teamIds?.[viewSide];
+  const viewTeamName = viewTeam ? idx.teamName(viewTeam) : undefined;
+  const viewingEnemy = banning && !!viewTeam;
+  const starColor = viewingEnemy ? sideText(viewSide) : "text-primary";
+
+  /** Ban suggestions: champions that would raise the enemy's score the most if they picked them next. */
+  const suggestedBans = useMemo(
+    () => (banning ? recommendBans(idx, draft, actingSide, 3) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [banning, draft, actingSide],
+  );
+  const banThreat = new Map(suggestedBans.map((b) => [b.champ, b.threat]));
+  const enemyName = session.nicknames[enemyOf(actingSide)];
   const visible = pool.filter(
     (c) =>
       idx.name(c).toLowerCase().includes(query.toLowerCase()) &&
@@ -278,7 +312,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
         </Button>
       </header>
 
-      <div className="grid gap-3 lg:grid-cols-[230px_1fr_230px]">
+      <div className="grid gap-3 lg:grid-cols-[minmax(250px,22%)_1fr_minmax(250px,22%)]">
         <TeamPanel
           side="blue"
           draft={draft}
@@ -289,6 +323,8 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
           score={live.blue.total}
           showLanes={!!trade}
           pickingIndex={step?.type === "pick" && step.side === "blue" ? draft.teams.blue.order.length : undefined}
+          banningIndex={step?.type === "ban" && step.side === "blue" ? draft.teams.blue.bans.length : undefined}
+          hover={humanTurn && step?.side === "blue" ? hovered : undefined}
           tradable={canTrade && humans.includes("blue") && !trade?.ready.blue}
           selected={trade?.selected?.side === "blue" ? trade.selected.lane : undefined}
           onSlot={(l) => onSlot("blue", l)}
@@ -328,7 +364,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                   title={`Only champions ${viewTeamName} has played`}
                   className="h-10 px-3 data-[state=on]:border-primary data-[state=on]:bg-accent"
                 >
-                  <Star className="text-primary" /> Team pool
+                  <Star className={starColor} /> {viewingEnemy ? "Their pool" : "Team pool"}
                 </Toggle>
               )}
               <ToggleGroup
@@ -368,11 +404,41 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
               </span>
               {viewTeam && (
                 <span>
-                  <Star className="inline size-3 fill-current text-primary" /> {viewTeamName}'s record with it
+                  <Star className={cn("inline size-3 fill-current", starColor)} /> {viewTeamName}'s record with it
+                  {viewingEnemy && " (the team you're banning against)"}
+                </span>
+              )}
+              {banning && (
+                <span>
+                  <Ban className="inline size-3 text-bad" /> <b className="text-foreground">Best ban</b> would help {enemyName} most
+                  next
                 </span>
               )}
               <span className="text-muted-foreground/70">Recent {gamesWord}, patch {session.patch} and the 4 before</span>
             </p>
+            {banning && suggestedBans.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-bad/40 bg-bad/5 px-3 py-2">
+                <span className="text-xs font-semibold text-bad uppercase">Suggested bans</span>
+                {suggestedBans.map((b) => (
+                  <Button
+                    key={b.champ}
+                    variant="outline"
+                    size="sm"
+                    className="h-8 gap-2 border-bad/40 pl-1"
+                    onClick={() => {
+                      setHovered(b.champ);
+                      // Bring its card (where the Confirm button is) into view.
+                      document.querySelector(`[data-champ="${b.champ}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+                    }}
+                    title={`If ${enemyName} picked ${idx.name(b.champ)} next, their score lead would grow by about ${b.threat.toFixed(1)}`}
+                  >
+                    <ChampionIcon id={b.champ} name={idx.name(b.champ)} className="size-6" />
+                    {idx.name(b.champ)}
+                    <span className="text-xs text-bad tabular-nums">+{b.threat.toFixed(1)}</span>
+                  </Button>
+                ))}
+              </div>
+            )}
             <ScrollArea className="h-[66vh] pr-3">
               <div className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-2">
                 {visible.length === 0 && (
@@ -383,17 +449,23 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                   const games = idx.games(c);
                   const lowData = games < 10;
                   const rec = viewTeam ? idx.teamRecord(viewTeam, c) : undefined;
+                  const threat = banThreat.get(c);
                   return (
-                    <Tooltip key={c}>
+                    <div key={c} className="relative" data-champ={c}>
+                    <Tooltip>
                       <TooltipTrigger asChild>
                     <button
                       disabled={taken || isAiTurn || !step}
-                      onClick={() => act(c)}
+                      onClick={() => setHovered(c)}
+                      onDoubleClick={() => act(c)}
+                      aria-pressed={hovered === c}
                       className={cn(
                         "relative grid justify-items-center gap-0.5 rounded-lg border bg-background px-1 py-2 text-center transition-colors",
                         "enabled:hover:border-primary enabled:hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
                         "disabled:cursor-default",
                         taken && "opacity-30 grayscale",
+                        threat !== undefined && "border-bad/70 bg-bad/5",
+                        hovered === c && "border-primary bg-accent ring-2 ring-primary",
                         !taken && (isAiTurn || !step) && "opacity-60",
                       )}
                     >
@@ -402,10 +474,18 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                       <div className="text-[0.7rem] text-muted-foreground">
                         Win {pct(idx.winRate(c))} · Picked {pct(idx.pickRate(c))}
                       </div>
-                      <div className="min-h-4 text-[0.7rem]">{hint(c)}</div>
+                      <div className="min-h-4 text-[0.7rem]">
+                        {threat !== undefined ? (
+                          <span className="inline-flex items-center gap-1 rounded bg-bad/15 px-1.5 font-semibold text-bad">
+                            <Ban className="size-3" /> Best ban
+                          </span>
+                        ) : (
+                          hint(c)
+                        )}
+                      </div>
                       {rec && rec.games > 0 && (
                         <span
-                          className="absolute top-1 left-1 flex items-center gap-0.5 text-[0.6rem] font-semibold text-primary tabular-nums"
+                          className={cn("absolute top-1 left-1 flex items-center gap-0.5 text-[0.6rem] font-semibold tabular-nums", starColor)}
                           aria-label={`${viewTeamName} record ${rec.wins}-${rec.games - rec.wins}`}
                         >
                           <Star className="size-2.5 fill-current" />
@@ -421,6 +501,11 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                       </TooltipTrigger>
                       <TooltipContent side="top" className="grid gap-0.5 text-left">
                         <b>{idx.name(c)}</b>
+                        {threat !== undefined && (
+                          <span>
+                            Suggested ban: {enemyName}'s score lead would grow by about {threat.toFixed(1)} if they picked it next
+                          </span>
+                        )}
                         <span>~{Math.max(1, Math.round(games))} recent {gamesWord}</span>
                         {rec && (rec.games > 0 || rec.vsGames > 0) && (
                           <span>
@@ -440,6 +525,22 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                         {lowData && <span>Few games, so its win rate is pulled toward 50%</span>}
                       </TooltipContent>
                     </Tooltip>
+                    {hovered === c && humanTurn && !taken && (
+                      // Confirm sits on the hovered card (a sibling, since the card itself is a button).
+                      <Button
+                        size="sm"
+                        onClick={lockIn}
+                        title="Or press Enter. When the timer runs out, this champion is locked in."
+                        className={cn(
+                          "absolute inset-x-1.5 bottom-1.5 z-10 h-8 font-bold shadow-lg animate-in fade-in zoom-in-95",
+                          step?.type === "ban" && "bg-bad text-white hover:bg-bad/85",
+                        )}
+                      >
+                        {step?.type === "ban" ? <Ban data-icon="inline-start" /> : <Check data-icon="inline-start" />}
+                        {step?.type === "ban" ? "Confirm ban" : "Confirm pick"}
+                      </Button>
+                    )}
+                    </div>
                   );
                 })}
               </div>
@@ -458,6 +559,8 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
           score={live.red.total}
           showLanes={!!trade}
           pickingIndex={step?.type === "pick" && step.side === "red" ? draft.teams.red.order.length : undefined}
+          banningIndex={step?.type === "ban" && step.side === "red" ? draft.teams.red.bans.length : undefined}
+          hover={humanTurn && step?.side === "red" ? hovered : undefined}
           tradable={canTrade && humans.includes("red") && !trade?.ready.red}
           selected={trade?.selected?.side === "red" ? trade.selected.lane : undefined}
           onSlot={(l) => onSlot("red", l)}
@@ -481,125 +584,149 @@ function TeamPanel(props: {
   showLanes: boolean;
   /** draft: index of the pick slot this team is choosing right now (pulses) */
   pickingIndex?: number;
+  /** draft: index of the ban slot this team is choosing right now (pulses) */
+  banningIndex?: number;
+  /** champion hovered (not locked in yet) for the current slot */
+  hover?: ChampId;
   /** trading phase: this team's slots can be clicked to swap */
   tradable?: boolean;
   selected?: Lane;
   onSlot?: (l: Lane) => void;
 }) {
   const t = props.draft.teams[props.side];
+  const blue = props.side === "blue";
+  // Five banners: in pick order during the draft, by lane once trading starts.
+  const slots = props.showLanes
+    ? LANES.map((lane) => ({ key: lane, lane, champ: t.picks[lane] }))
+    : [0, 1, 2, 3, 4].map((i) => ({ key: String(i), lane: undefined, champ: t.order[i], picking: props.pickingIndex === i }));
+
   return (
-    <Card
-      className={cn(
-        "gap-3 border-t-4 transition-shadow",
-        props.side === "blue" ? "border-t-blue-side" : "border-t-red-side",
-        props.tradable && "ring-1 ring-primary/50",
-      )}
-    >
-      <CardHeader>
-        <CardTitle className={cn("flex min-w-0 items-center gap-2 text-xl", sideText(props.side))}>
+    <Card className={cn("gap-3 overflow-hidden py-4 transition-shadow", props.tradable && "ring-1 ring-primary/50")}>
+      <CardHeader className="relative px-4">
+        {/* slanted side colour tab */}
+        <span
+          aria-hidden
+          className={cn("absolute top-0 right-3 h-5 w-14 -skew-x-[25deg] rounded-sm", blue ? "bg-blue-side" : "bg-red-side")}
+        />
+        <CardTitle className={cn("flex min-w-0 items-center gap-2 pr-16 text-xl", sideText(props.side))}>
           {props.team && <TeamLogo id={props.team.id} name={props.team.name} className="size-7" />}
           <span className="truncate">{props.name}</span>
         </CardTitle>
-        {props.subtitle && <div className="-mt-1 truncate text-xs text-muted-foreground">{props.subtitle}</div>}
-        <div className="text-sm text-muted-foreground">
-          Draft score <b className="ml-1 text-2xl text-foreground tabular-nums">{props.score.toFixed(1)}</b>
+        <div className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
+          <span className="truncate">{props.subtitle ?? (blue ? "Blue side" : "Red side")}</span>
+          <span className="shrink-0">
+            Draft score <b className="ml-1 text-xl text-foreground tabular-nums">{props.score.toFixed(1)}</b>
+          </span>
         </div>
       </CardHeader>
-      <CardContent className="grid gap-3">
-        {!props.showLanes ? (
-          <ul className="grid gap-1.5">
-            {[0, 1, 2, 3, 4].map((i) => {
-              const c = t.order[i];
-              const picking = props.pickingIndex === i;
-              return (
-                <li
-                  key={i}
-                  className={cn(
-                    "flex min-h-12 items-center gap-2 rounded-md border px-2 py-1.5 text-sm",
-                    c ? "bg-muted/60" : "border-dashed",
-                    picking && "animate-pulse border-solid border-primary bg-accent",
-                  )}
-                >
-                  {c ? (
-                    <>
-                      <ChampionIcon id={c} name={props.idx.name(c)} className="size-9" />
-                      <span className="truncate font-medium">{props.idx.name(c)}</span>
-                    </>
-                  ) : (
-                    <span className={cn("text-xs", picking ? "font-semibold text-primary" : "text-muted-foreground/60")}>
-                      {picking ? "Picking…" : ""}
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-        <ul className="grid gap-1.5">
-          {LANES.map((l) => {
-            const c = t.picks[l];
-            const offRole = !!c && props.idx.roleGames(c, l) < OFF_ROLE_GAMES;
-            const selected = props.selected === l;
-            const content = (
+
+      <CardContent className="grid gap-2 px-3">
+        <ul className="grid gap-2">
+          {slots.map((slot) => {
+            const picking = "picking" in slot && slot.picking;
+            // A hovered (not yet locked) champion previews in the pulsing slot.
+            const preview = picking && props.hover ? props.hover : undefined;
+            const c = slot.champ ?? preview;
+            const lane = slot.lane;
+            const offRole = !!c && !!lane && props.idx.roleGames(c, lane) < OFF_ROLE_GAMES;
+            const selected = !!lane && props.selected === lane;
+            const clickable = props.tradable && !!c && !!lane;
+            const banner = cn(
+              "relative block h-[clamp(64px,11vh,112px)] w-full overflow-hidden rounded-lg border text-left",
+              c ? "border-border" : "border-border/60 bg-muted/30",
+              picking && (blue ? "animate-pulse border-2 border-blue-side" : "animate-pulse border-2 border-red-side"),
+              clickable && "transition hover:border-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+              selected && "border-2 border-primary ring-2 ring-primary",
+              props.selected && clickable && !selected && "border-primary/50",
+            );
+            const inner = (
               <>
-                <LaneIcon lane={l} />
                 {c ? (
                   <>
-                    <ChampionIcon id={c} name={props.idx.name(c)} className="size-9" />
-                    <span className="min-w-0 flex-1 truncate text-left font-medium">{props.idx.name(c)}</span>
-                    {offRole && (
-                      <span className="shrink-0 text-[0.6rem] font-semibold text-bad uppercase" title="Few games in this lane: −4 points">
-                        off-role
-                      </span>
-                    )}
+                    <ChampionSplash id={c} name={props.idx.name(c)} className={preview ? "opacity-70" : undefined} />
+                    {/* side-tinted fade so overlays stay readable */}
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "absolute inset-0 bg-linear-to-r to-transparent to-60%",
+                        blue ? "from-blue-side/35" : "from-red-side/35",
+                      )}
+                    />
+                    <span className="sr-only">{props.idx.name(c)}</span>
                   </>
                 ) : (
-                  <span className="ml-auto text-muted-foreground">—</span>
+                  <UserRound aria-hidden className="absolute top-1/2 left-6 size-12 -translate-y-1/2 text-muted-foreground/15" />
+                )}
+                {lane && (
+                  <span className="absolute top-1.5 left-1.5 grid size-8 place-items-center rounded-md bg-black/70 backdrop-blur-sm">
+                    <LaneIcon lane={lane} className="size-5" />
+                  </span>
+                )}
+                {offRole && (
+                  <span
+                    className="absolute right-1.5 bottom-1.5 rounded bg-black/75 px-1.5 py-0.5 text-[0.6rem] font-semibold text-bad uppercase"
+                    title="Few games in this lane: −4 points"
+                  >
+                    off-role
+                  </span>
+                )}
+                {picking && (
+                  <span
+                    className={cn(
+                      "absolute top-1/2 right-3 -translate-y-1/2 text-sm font-semibold",
+                      preview && "rounded bg-black/70 px-2 py-0.5",
+                      sideText(props.side),
+                    )}
+                  >
+                    Selecting…
+                  </span>
                 )}
               </>
             );
-            const base = cn(
-              "flex min-h-12 w-full items-center gap-2 rounded-md border px-2 py-1.5 text-sm",
-              c ? "bg-muted/60" : "border-dashed",
-            );
             return (
-              <li key={l}>
-                {props.tradable && c ? (
-                  <button
-                    onClick={() => props.onSlot?.(l)}
-                    aria-pressed={selected}
-                    className={cn(
-                      base,
-                      "transition-colors hover:border-primary hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-                      selected && "border-primary bg-accent ring-2 ring-primary",
-                      props.selected && !selected && "border-primary/40",
-                    )}
-                  >
-                    {content}
+              <li key={slot.key} title={c ? props.idx.name(c) : undefined}>
+                {clickable ? (
+                  <button onClick={() => props.onSlot?.(lane!)} aria-pressed={selected} className={banner}>
+                    {inner}
                   </button>
                 ) : (
-                  <div className={base}>{content}</div>
+                  <div className={banner}>{inner}</div>
                 )}
               </li>
             );
           })}
         </ul>
-        )}
-        <div className="flex flex-wrap items-center gap-1 text-sm">
-          <span className="mr-1 text-muted-foreground">Bans</span>
-          {t.bans.length ? (
-            t.bans.map((b) => (
-              <div key={b} className="relative" title={`Banned: ${props.idx.name(b)}`}>
-                <ChampionIcon id={b} name={props.idx.name(b)} className="size-8 opacity-60 grayscale" />
-                {/* red slash = banned */}
-                <span className="pointer-events-none absolute inset-0 grid place-items-center">
-                  <span className="h-0.5 w-10 -rotate-45 rounded bg-bad" />
-                </span>
+
+        {/* bans: five slots */}
+        <div className="mt-1 grid grid-cols-5 gap-1.5" aria-label="Bans">
+          {[0, 1, 2, 3, 4].map((i) => {
+            const b = t.bans[i];
+            const banning = props.banningIndex === i;
+            const preview = banning && props.hover ? props.hover : undefined;
+            return (
+              <div
+                key={i}
+                title={b ? `Banned: ${props.idx.name(b)}` : preview ? `Banning: ${props.idx.name(preview)}` : "Ban"}
+                className={cn(
+                  "relative grid aspect-square place-items-center overflow-hidden rounded-md border border-border/60 bg-muted/30",
+                  banning && "animate-pulse border-2 border-bad",
+                )}
+              >
+                {preview ? (
+                  <ChampionIcon id={preview} name={props.idx.name(preview)} className="size-full rounded-none ring-0" />
+                ) : b ? (
+                  <>
+                    <ChampionIcon id={b} name={props.idx.name(b)} className="size-full rounded-none opacity-60 ring-0 grayscale" />
+                    <span className="pointer-events-none absolute inset-0 grid place-items-center">
+                      <span className="h-0.5 w-[130%] -rotate-45 bg-bad" />
+                    </span>
+                  </>
+                ) : (
+                  <Ban aria-hidden className="size-4 text-muted-foreground/30" />
+                )}
               </div>
-            ))
-          ) : (
-            <span className="text-muted-foreground">none yet</span>
-          )}
+            );
+          })}
         </div>
       </CardContent>
     </Card>
