@@ -19,7 +19,9 @@ How a Draft VS game runs, and how it follows the pro (tournament) draft.
 
 ## 1. Draft (bans and picks)
 
-Pro draft order, 20 steps, 30 seconds per human turn. If the timer runs out, a sensible champion is chosen for you.
+Pro draft order, 20 steps, 30 seconds per human turn.
+
+**Hover, then lock in.** Clicking a champion only hovers it: it previews, pulsing, in your current pick banner or ban slot. A **Confirm pick** (or red **Confirm ban**) button appears on the hovered champion's card; press it, press Enter, or double-click the card to confirm. Clicking a suggested ban hovers it and scrolls its card into view. You can hover something else until you lock in. If the timer runs out, the hovered champion is locked in; if nothing is hovered, a sensible random champion is chosen.
 
 | Phase | Order |
 |---|---|
@@ -29,6 +31,10 @@ Pro draft order, 20 steps, 30 seconds per human turn. If the timer runs out, a s
 | Pick phase 2 | Red, Blue, Blue, Red |
 
 **Picks have no lane.** As in pro play, a team picks champions in its fixed order, not by role. Your first pick isn't "top"; it's just your first champion. During the draft, each team panel shows picks in order, and the row being picked right now pulses.
+
+**Ban turns.** When it's your ban:
+- In Pro draft the champion cards switch to the **opposing team's** record (★ in their side colour, "Their pool" filter), so you can see what they're good at. On your picks they switch back to your own team.
+- **Suggested bans** (up to three, also tagged "Best ban" on their cards): the champions that would raise the enemy's score lead the most if they picked one next, given everything picked and banned so far. In Pro draft that includes the enemy team's comfort picks and record. Click a suggestion to ban it. Hover for the estimated swing in points.
 
 **Role filter.** Above the champion list, filter by lane (All, Top, Jungle, Mid, Bot, Support). It groups champions by their **usual role**: the lane they're most played in across all pro games in the data. It's only a browsing aid; it doesn't decide where a champion ends up. Hover a champion to see its usual role and how often it's played there (for example "Usually support (100% of its pro games)"). Pro play has some surprises, like Shen mostly played support and Malphite mostly jungle.
 

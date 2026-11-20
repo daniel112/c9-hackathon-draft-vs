@@ -34,7 +34,7 @@ To point at the data somewhere else, set `STL_DATA_DIR=/path/to/stl-hackathon-20
 
 Team logos are committed in `team-logos/` (from Leaguepedia; see its README). `npm run team-logos` adds any missing ones; teams without a logo show a monogram.
 
-Champion icons are Riot's official squares from Data Dragon, downloaded once into `generated/icons/` and bundled into the build, so the booth needs no internet. `npm run stats` fetches them; `npm run icons` does it on its own (only missing ones). Without icons the app shows initials.
+Champion icons and splash art (for the draft banners) are Riot's official art from Data Dragon, downloaded once into `generated/icons/` and bundled into the build, so the booth needs no internet. `npm run stats` fetches them; `npm run icons` does it on its own (only missing ones). Without icons the app shows initials.
 
 ## Booth mode
 
