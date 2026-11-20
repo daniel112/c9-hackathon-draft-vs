@@ -32,6 +32,8 @@ npm run dev        # http://localhost:5173
 
 To point at the data somewhere else, set `STL_DATA_DIR=/path/to/stl-hackathon-2026-grid-starter`.
 
+Team logos are committed in `team-logos/` (from Leaguepedia; see its README). `npm run team-logos` adds any missing ones; teams without a logo show a monogram.
+
 Champion icons are Riot's official squares from Data Dragon, downloaded once into `generated/icons/` and bundled into the build, so the booth needs no internet. `npm run stats` fetches them; `npm run icons` does it on its own (only missing ones). Without icons the app shows initials.
 
 ## Booth mode
@@ -58,7 +60,34 @@ npm run crawl-soloq -- --region euw --max-matches 5000
 npm run stats-soloq -- --region euw                  # → generated/stats-soloq-euw1.json
 ```
 
-Run `npm run crawl-soloq -- --help` for all options. Crawls can be stopped and resumed at any time. With a development key expect about 2,000 matches an hour. The game doesn't read the solo queue file yet. See [docs/data.md](docs/data.md#source-2-riot-api-ranked-solo-queue-diamond).
+Run `npm run crawl-soloq -- --help` for all options. Crawls can be stopped and resumed at any time. With a development key expect about 2,000 matches an hour.
+
+Players choose **Pro draft** or **Solo queue draft** on the start screen. The app reads `generated/stats-soloq-na1.json` (set `SOLOQ_PLATFORM=euw1` and so on when running `npm run dev` or `npm run build` to use another region). Without it, the Solo queue option is greyed out. See [docs/data.md](docs/data.md#source-2-riot-api-ranked-solo-queue-diamond).
+
+## Publishing solo queue data (Firebase)
+
+Solo queue stats can be published to a separate Firebase Hosting site, so the booth gets a fresh crawl on its next load without a new app deploy. Only Riot data goes there: the aggregated counts and a manifest. Never GRID data, raw matches or player ids (the publish script refuses).
+
+One-time setup (a free Spark plan is enough):
+
+```bash
+npx firebase login                                   # if not logged in
+npm run firebase:setup -- <projectId>                # writes .firebaserc (app + data sites)
+npx firebase hosting:sites:create <projectId>-data --project <projectId>
+```
+
+Then, after each crawl:
+
+```bash
+npm run stats-soloq -- --region na
+npm run publish-soloq -- --region na                 # → https://<projectId>-data.web.app/soloq/
+```
+
+Set `VITE_SOLOQ_URL=https://<projectId>-data.web.app/soloq/` in `.env` before `npm run build`. This repo is set up for project `c9-hackathon`: `VITE_SOLOQ_URL=https://c9-hackathon-data.web.app/soloq/`. The app reads `manifest.json` on every load (never cached) and then the versioned stats file (cached). If the data site can't be reached it falls back to the copy bundled in the build.
+
+Try it locally with no Firebase project: `npm run publish-soloq -- --no-deploy`, `npm run emulators:data` (serves the data site at http://127.0.0.1:5050), and build with `VITE_SOLOQ_URL=http://127.0.0.1:5050/soloq/`.
+
+Riot's policies require a registered app (personal or production key) before this data is public; a development key is for building only.
 
 ## How a game works
 

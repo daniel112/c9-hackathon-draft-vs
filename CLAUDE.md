@@ -49,6 +49,7 @@ npm run dev          # booth app at http://localhost:5173
 npm run build && npm run preview   # production build, what the booth runs
 npm test             # Vitest (shared logic)
 npm run typecheck
+npm run team-logos   # download missing pro team logos from Leaguepedia into team-logos/ (committed)
 npm run icons        # download missing champion icons into generated/icons (also runs at the end of `npm run stats`)
 npm run check-data   # fails if any data file or .env is tracked or staged
 npm run crawl-soloq -- --region na   # Riot API → generated/soloq/{platform}/matches.jsonl (needs RIOT_API_KEY in .env)
@@ -57,6 +58,7 @@ npm run stats-soloq -- --region na   # → generated/stats-soloq-{platform}.json
 
 ### Solo queue crawler (Riot API)
 
+- **Publishing:** `npm run publish-soloq` stages `generated/publish/soloq/` (manifest + versioned stats) and deploys the Firebase Hosting `data` target only. Never put anything else in `generated/publish/` and never weaken `assertOnlySoloq`; GRID data must not reach Firebase. `.firebaserc` comes from `npm run firebase:setup -- <projectId>`; `demo-draft-vs` is the local emulator project (`npm run emulators:data`, port 5050). The app reads it via `VITE_SOLOQ_URL` and falls back to the bundled copy.
 - Code: `packages/pipeline/src/riot/` (client, regions, match slimming, crawl, champion mapping), CLIs `crawl-soloq.ts` and `build-soloq-stats.ts`. Counting is shared with GRID in `counts.ts`.
 - **Ranked solo (queue 420) and Diamond+ only.** `--min-tier` can narrow to Master/GM/Challenger but never goes below Diamond. Keep it that way unless the user asks.
 - `RIOT_API_KEY` lives in `.env` (git-ignored, guarded by `check-data`). Never print it, log it or put it in a URL.
@@ -88,6 +90,9 @@ Node: 20.19+ works (zstd via the `fzstd` fallback). Node 22.15+/24 decompresses 
 Full rules for humans: [docs/game-rules.md](docs/game-rules.md). Keep it in sync with the code.
 
 - **No lanes during the draft.** `TeamDraft.order` is the pick order; `TeamDraft.picks` (lane → champion) is a hidden best-fit assignment (`autoLanes` in `shared/lanes.ts`) used for scoring and the AI. Apply picks with `pickChampion`, not `applyAction`, so lanes are re-fitted.
+- **Data source per game**: `Session.source` is `"pro"` (GRID `stats.json`) or `"soloq"` (`stats-soloq-{platform}.json`, served as `/stats-soloq.json`, optional). `loadStats()` returns both; build each `StatsIndex` from the session's source. Leaderboard rows store `source` and each source has its own board (rows without it are pro). Side choice: `StartChoice.side` (`"random"` by default).
+- **Pro teams**: Pro draft plays as a GRID team (Cloud9 Kia by default, `defaultTeam` in App) vs a random team with ≥30 games. `DraftState.teamIds` holds them; `scoreTeam(..., team)` uses `teamWinRate` for champion strength and adds `teamHistory` (record vs the enemy's picks). Always score through `scoreDraft` / `scoreSide` so teams are included. Team data is `stats.json` `teams` + `teamChamps` (GRID only).
+- **Team logos**: `TeamLogo` loads `/team-logos/{team_id}.png` from `team-logos/` (committed images; `npm run team-logos` adds missing ones from Leaguepedia and never overwrites), falling back to a monogram. `team-logos/SOURCES.tsv` lists GRID team names, so it stays git-ignored. Don't use the lolesports.com website's API key; it isn't ours.
 - **Trading phase** (`shared/trading.ts`): 60 s after the last pick, trades (swaps within one team) allowed until 20 s remain (`TRADE_PHASE_SECONDS`, `TRADE_LOCK_SECONDS`). AI trades with `aiTrade`. In vs Friend both panels are live, each with its own Lock in.
 - Lane icons are Riot's position icons, downloaded by `npm run icons` to `generated/icons/lane-*.png` (`LaneIcon` component, shown white).
 

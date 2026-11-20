@@ -2,6 +2,21 @@
 
 How a Draft VS game runs, and how it follows the pro (tournament) draft.
 
+## 0. Start screen
+
+- **Opponent:** AI (Easy, Normal, Hard) or a friend on the same screen.
+- **Draft data:**
+  - **Pro draft** uses pro matches from LCK, LEC, LTA and LCS (GRID data): the pro meta, comfort and flex picks.
+  - **Solo queue draft** uses Ranked Solo/Duo games played by Diamond+ players (Riot API): what wins in high-elo ranked. It's only selectable when solo queue stats have been built on the machine (`npm run crawl-soloq`, then `npm run stats-soloq`); the card shows how many games and which dates.
+  - Win rates, matchups, the role filter and the AI all use the chosen data. Each has its own leaderboard, because the scores come from different games.
+- **Your team (Pro draft only):** you play as a pro team, **Cloud9 by default** (any team with at least 30 games can be chosen), against a **random pro team** picked each game. In vs AI, the AI is that team; in vs Friend, Player 2 is.
+  - Scores use each team's own record (all patches). A champion your team wins with scores higher than its general win rate (pulled toward the general rate, so 2–0 counts less than 18–6).
+  - **Team history** is a score line: how your team has done against the champions the other team picked.
+  - Champion cards show ★ and your team's record with that champion; the tooltip adds its record against it. **Team pool** filters the list to champions your team has played.
+  - The AI plays its team's comfort picks and bans yours.
+- **Side:** Random (default), Blue (first pick) or Red (last pick, counter-pick). In vs Friend it's Player 1's side.
+- The patch is picked at random from patches with at least 30 games in the chosen data.
+
 ## 1. Draft (bans and picks)
 
 Pro draft order, 20 steps, 30 seconds per human turn. If the timer runs out, a sensible champion is chosen for you.
@@ -14,6 +29,8 @@ Pro draft order, 20 steps, 30 seconds per human turn. If the timer runs out, a s
 | Pick phase 2 | Red, Blue, Blue, Red |
 
 **Picks have no lane.** As in pro play, a team picks champions in its fixed order, not by role. Your first pick isn't "top"; it's just your first champion. During the draft, each team panel shows picks in order, and the row being picked right now pulses.
+
+**Role filter.** Above the champion list, filter by lane (All, Top, Jungle, Mid, Bot, Support). It groups champions by their **usual role**: the lane they're most played in across all pro games in the data. It's only a browsing aid; it doesn't decide where a champion ends up. Hover a champion to see its usual role and how often it's played there (for example "Usually support (100% of its pro games)"). Pro play has some surprises, like Shen mostly played support and Malphite mostly jungle.
 
 Behind the scenes, the game fits each team's champions to the lanes pros play them in most, so the live draft score and the AI have something to work with. Players don't see these lanes until the trading phase.
 

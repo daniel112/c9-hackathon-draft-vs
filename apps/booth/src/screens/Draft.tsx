@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeftRight, Check, Search, X } from "lucide-react";
+import { ArrowLeftRight, Check, Search, Star, X } from "lucide-react";
 import {
   DRAFT_ORDER,
   LANES,
@@ -29,10 +29,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Toggle } from "@/components/ui/toggle";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { ChampionIcon } from "../components/ChampionIcon";
 import { LaneIcon } from "../components/LaneIcon";
+import { TeamLogo } from "../components/TeamLogo";
 import type { Session } from "../App";
 
 const TURN_SECONDS = 30;
@@ -56,8 +59,14 @@ export const sideText = (s: Side) => (s === "blue" ? "text-blue-side" : "text-re
 export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: DraftState) => void; onQuit: () => void }) {
   const { session, idx } = props;
   const rng = useMemo(() => createRng(session.seed), [session.seed]);
-  const [draft, setDraft] = useState(() => newDraft(session.patch, session.playerSide));
+  const [draft, setDraft] = useState(() => newDraft(session.patch, session.playerSide, session.teamIds));
   const [query, setQuery] = useState("");
+  /** "pro games" or "solo queue games", for labels */
+  const gamesWord = session.source === "soloq" ? "solo queue games" : "pro games";
+  /** Champion list filter by usual role (most-played lane in this data). Kept across turns. */
+  const [role, setRole] = useState<Lane | "all">("all");
+  /** Pro draft: only show champions the viewing team has played */
+  const [teamPool, setTeamPool] = useState(false);
   const [timeLeft, setTimeLeft] = useState(TURN_SECONDS);
 
   const [trade, setTrade] = useState<Trade>();
@@ -162,8 +171,30 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
     setTrade({ ...trade, selected: undefined });
   };
 
+  /** "Cloud9 Kia" under a human's name; "AI · normal" under an AI team. */
+  const teamFor = (s: Side) => {
+    const id = session.teamIds?.[s];
+    return id ? { id, name: idx.teamName(id) } : undefined;
+  };
+  const subtitleFor = (s: Side) => {
+    const team = session.teamIds?.[s];
+    const isAi = session.mode !== "local" && s !== session.playerSide;
+    if (isAi) return team ? `AI · ${session.mode}` : undefined;
+    return team ? idx.teamName(team) : undefined;
+  };
+
+  /** Pro draft: whose team history the cards show (yours vs AI; the picking player's in vs Friend). */
+  const viewSide: Side = session.mode === "local" ? (step?.side ?? session.playerSide) : session.playerSide;
+  const viewTeam = session.teamIds?.[viewSide];
+  const viewTeamName = viewTeam ? idx.teamName(viewTeam) : undefined;
+
   const enemyOf = (s: Side): Side => (s === "blue" ? "red" : "blue");
-  const visible = pool.filter((c) => idx.name(c).toLowerCase().includes(query.toLowerCase()));
+  const visible = pool.filter(
+    (c) =>
+      idx.name(c).toLowerCase().includes(query.toLowerCase()) &&
+      (role === "all" || idx.mainRole(c)?.lane === role) &&
+      (!teamPool || !viewTeam || idx.teamRecord(viewTeam, c).games > 0),
+  );
   const open = step ? openLanes(draft, step.side) : [];
   const enemyPicks = step ? draft.teams[enemyOf(step.side)].picks : {};
 
@@ -185,9 +216,14 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
   return (
     <div className="grid gap-3">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <Badge variant="outline" className="h-7 px-3 text-sm">
-          Patch {session.patch}
-        </Badge>
+        <div className="flex gap-2">
+          <Badge variant="outline" className="h-7 px-3 text-sm">
+            {session.source === "soloq" ? "Solo queue" : "Pro"}
+          </Badge>
+          <Badge variant="outline" className="h-7 px-3 text-sm">
+            Patch {session.patch}
+          </Badge>
+        </div>
 
         <div
           className={cn(
@@ -248,6 +284,8 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
           draft={draft}
           idx={idx}
           name={session.nicknames.blue}
+          subtitle={subtitleFor("blue")}
+          team={teamFor("blue")}
           score={live.blue.total}
           showLanes={!!trade}
           pickingIndex={step?.type === "pick" && step.side === "blue" ? draft.teams.blue.order.length : undefined}
@@ -271,34 +309,80 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
         ) : (
         <Card className="gap-3 py-3">
           <CardContent className="grid gap-3 px-3">
-            <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                className="h-10 pl-9"
-                placeholder="Search champion…"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                disabled={isAiTurn || !step}
-              />
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative min-w-48 flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  className="h-10 pl-9"
+                  placeholder="Search champion…"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  disabled={isAiTurn || !step}
+                />
+              </div>
+              {viewTeam && (
+                <Toggle
+                  variant="outline"
+                  pressed={teamPool}
+                  onPressedChange={setTeamPool}
+                  title={`Only champions ${viewTeamName} has played`}
+                  className="h-10 px-3 data-[state=on]:border-primary data-[state=on]:bg-accent"
+                >
+                  <Star className="text-primary" /> Team pool
+                </Toggle>
+              )}
+              <ToggleGroup
+                type="single"
+                variant="outline"
+                value={role}
+                onValueChange={(v) => v && setRole(v as Lane | "all")}
+                aria-label="Filter by usual role"
+                spacing={1}
+              >
+                <ToggleGroupItem value="all" className="h-10 px-3 data-[state=on]:border-primary data-[state=on]:bg-accent">
+                  All
+                </ToggleGroupItem>
+                {LANES.map((l) => (
+                  // Plain title: wrapping in a Tooltip trigger would overwrite the toggle's data-state.
+                  <ToggleGroupItem
+                    key={l}
+                    value={l}
+                    aria-label={l}
+                    title={`Champions usually played ${l === "bot" ? "bot lane" : l}`}
+                    className="h-10 px-2 data-[state=on]:border-primary data-[state=on]:bg-accent"
+                  >
+                    <LaneIcon lane={l} className="size-5" />
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
             </div>
             <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
               <span>
                 <b className="text-foreground">Win</b> how often teams with this champion won
               </span>
               <span>
-                <b className="text-foreground">Picked</b> share of pro games it was picked in
+                <b className="text-foreground">Picked</b> share of {gamesWord} it was picked in
               </span>
               <span>
                 <span className="text-good">▲</span>/<span className="text-bad">▼</span> good / bad matchup vs the enemy in its usual role
               </span>
-              <span className="text-muted-foreground/70">Recent pro games, patch {session.patch} and the 4 before</span>
+              {viewTeam && (
+                <span>
+                  <Star className="inline size-3 fill-current text-primary" /> {viewTeamName}'s record with it
+                </span>
+              )}
+              <span className="text-muted-foreground/70">Recent {gamesWord}, patch {session.patch} and the 4 before</span>
             </p>
             <ScrollArea className="h-[66vh] pr-3">
               <div className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-2">
+                {visible.length === 0 && (
+                  <p className="col-span-full py-8 text-center text-sm text-muted-foreground">No champions match these filters.</p>
+                )}
                 {visible.map((c) => {
                   const taken = draft.taken.includes(c);
                   const games = idx.games(c);
                   const lowData = games < 10;
+                  const rec = viewTeam ? idx.teamRecord(viewTeam, c) : undefined;
                   return (
                     <Tooltip key={c}>
                       <TooltipTrigger asChild>
@@ -319,6 +403,15 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                         Win {pct(idx.winRate(c))} · Picked {pct(idx.pickRate(c))}
                       </div>
                       <div className="min-h-4 text-[0.7rem]">{hint(c)}</div>
+                      {rec && rec.games > 0 && (
+                        <span
+                          className="absolute top-1 left-1 flex items-center gap-0.5 text-[0.6rem] font-semibold text-primary tabular-nums"
+                          aria-label={`${viewTeamName} record ${rec.wins}-${rec.games - rec.wins}`}
+                        >
+                          <Star className="size-2.5 fill-current" />
+                          {rec.wins}–{rec.games - rec.wins}
+                        </span>
+                      )}
                       {lowData && (
                         <Badge variant="outline" className="absolute top-1 right-1 h-4 px-1 text-[0.55rem] text-muted-foreground">
                           low data
@@ -328,7 +421,21 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                       </TooltipTrigger>
                       <TooltipContent side="top" className="grid gap-0.5 text-left">
                         <b>{idx.name(c)}</b>
-                        <span>~{Math.max(1, Math.round(games))} recent pro games</span>
+                        <span>~{Math.max(1, Math.round(games))} recent {gamesWord}</span>
+                        {rec && (rec.games > 0 || rec.vsGames > 0) && (
+                          <span>
+                            {viewTeamName}: {rec.games ? `${rec.wins}–${rec.games - rec.wins} with it` : "never played it"}
+                            {rec.vsGames ? ` · ${rec.vsWins}–${rec.vsGames - rec.vsWins} against it` : ""}
+                          </span>
+                        )}
+                        {(() => {
+                          const m = idx.mainRole(c);
+                          return m ? (
+                            <span>
+                              Usually {m.lane} ({Math.round(m.share * 100)}% of its {gamesWord})
+                            </span>
+                          ) : null;
+                        })()}
                         <span>Banned in {pct(idx.banRate(c))} of games</span>
                         {lowData && <span>Few games, so its win rate is pulled toward 50%</span>}
                       </TooltipContent>
@@ -346,6 +453,8 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
           draft={draft}
           idx={idx}
           name={session.nicknames.red}
+          subtitle={subtitleFor("red")}
+          team={teamFor("red")}
           score={live.red.total}
           showLanes={!!trade}
           pickingIndex={step?.type === "pick" && step.side === "red" ? draft.teams.red.order.length : undefined}
@@ -364,6 +473,10 @@ function TeamPanel(props: {
   idx: StatsIndex;
   name: string;
   score: number;
+  /** team name / AI level line under the player name */
+  subtitle?: string;
+  /** Pro draft: the team this side plays as (logo next to the name) */
+  team?: { id: string; name: string };
   /** trading phase (and after): show lanes. During the draft only the pick order is shown. */
   showLanes: boolean;
   /** draft: index of the pick slot this team is choosing right now (pulses) */
@@ -383,7 +496,11 @@ function TeamPanel(props: {
       )}
     >
       <CardHeader>
-        <CardTitle className={cn("truncate text-xl", sideText(props.side))}>{props.name}</CardTitle>
+        <CardTitle className={cn("flex min-w-0 items-center gap-2 text-xl", sideText(props.side))}>
+          {props.team && <TeamLogo id={props.team.id} name={props.team.name} className="size-7" />}
+          <span className="truncate">{props.name}</span>
+        </CardTitle>
+        {props.subtitle && <div className="-mt-1 truncate text-xs text-muted-foreground">{props.subtitle}</div>}
         <div className="text-sm text-muted-foreground">
           Draft score <b className="ml-1 text-2xl text-foreground tabular-nums">{props.score.toFixed(1)}</b>
         </div>
@@ -431,7 +548,7 @@ function TeamPanel(props: {
                     <ChampionIcon id={c} name={props.idx.name(c)} className="size-9" />
                     <span className="min-w-0 flex-1 truncate text-left font-medium">{props.idx.name(c)}</span>
                     {offRole && (
-                      <span className="shrink-0 text-[0.6rem] font-semibold text-bad uppercase" title="Few pro games in this lane: −4 points">
+                      <span className="shrink-0 text-[0.6rem] font-semibold text-bad uppercase" title="Few games in this lane: −4 points">
                         off-role
                       </span>
                     )}

@@ -6,10 +6,15 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
 const STATS = fileURLToPath(new URL("../../generated/stats.json", import.meta.url));
+/** Solo queue stats (optional): generated/stats-soloq-{platform}.json, NA by default. */
+const SOLOQ_PLATFORM = process.env.SOLOQ_PLATFORM ?? "na1";
+const SOLOQ = fileURLToPath(new URL(`../../generated/stats-soloq-${SOLOQ_PLATFORM}.json`, import.meta.url));
 const ICONS = fileURLToPath(new URL("../../generated/icons/", import.meta.url));
 const MISSING = "generated/stats.json not found. Run `npm run stats` from the repo root first.";
 /** Champion ids are GRID UUIDs or riot-{key}; nothing else is served. */
 const ICON_NAME = /^[A-Za-z0-9-]+\.png$/;
+/** Pro team logos, {team_id}.png. Teams' trademarks: the folder is git-ignored and filled locally (see docs/data.md). */
+const TEAM_LOGOS = fileURLToPath(new URL("../../team-logos/", import.meta.url));
 
 /** Serves generated/stats.json and generated/icons/ in dev and copies them into the build (both stay git-ignored). */
 function statsJson(): Plugin {
@@ -24,6 +29,26 @@ function statsJson(): Plugin {
         }
         res.setHeader("Content-Type", "application/json");
         res.end(readFileSync(STATS));
+      });
+      server.middlewares.use("/stats-soloq.json", (_req, res) => {
+        if (!existsSync(SOLOQ)) {
+          res.statusCode = 404;
+          res.end("No solo queue stats. Run `npm run crawl-soloq` and `npm run stats-soloq`.");
+          return;
+        }
+        res.setHeader("Content-Type", "application/json");
+        res.end(readFileSync(SOLOQ));
+      });
+      server.middlewares.use("/team-logos", (req, res) => {
+        const name = basename((req.url ?? "").split("?")[0]!);
+        const file = TEAM_LOGOS + name;
+        if (!ICON_NAME.test(name) || !existsSync(file)) {
+          res.statusCode = 404;
+          res.end();
+          return;
+        }
+        res.setHeader("Content-Type", "image/png");
+        res.end(readFileSync(file));
       });
       server.middlewares.use("/icons", (req, res) => {
         const name = basename((req.url ?? "").split("?")[0]!);
@@ -41,9 +66,13 @@ function statsJson(): Plugin {
     generateBundle() {
       if (!existsSync(STATS)) this.error(MISSING);
       this.emitFile({ type: "asset", fileName: "stats.json", source: readFileSync(STATS) });
+      if (existsSync(SOLOQ)) this.emitFile({ type: "asset", fileName: "stats-soloq.json", source: readFileSync(SOLOQ) });
+      else this.warn(`No solo queue stats at ${SOLOQ}; the Solo queue option will be unavailable.`);
       const icons = existsSync(ICONS) ? readdirSync(ICONS).filter((f) => ICON_NAME.test(f)) : [];
       if (!icons.length) this.warn("No champion icons in generated/icons. Run `npm run icons`; the app will show initials.");
       for (const f of icons) this.emitFile({ type: "asset", fileName: `icons/${f}`, source: readFileSync(ICONS + f) });
+      const logos = existsSync(TEAM_LOGOS) ? readdirSync(TEAM_LOGOS).filter((f) => ICON_NAME.test(f)) : [];
+      for (const f of logos) this.emitFile({ type: "asset", fileName: `team-logos/${f}`, source: readFileSync(TEAM_LOGOS + f) });
     },
   };
 }
@@ -51,6 +80,8 @@ function statsJson(): Plugin {
 export default defineConfig({
   plugins: [react(), tailwindcss(), statsJson()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
+  // One .env at the repo root. Only VITE_* variables reach the browser (RIOT_API_KEY never does).
+  envDir: fileURLToPath(new URL("../..", import.meta.url)),
   server: { port: 5173 },
   preview: { port: 4173 },
 });

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
-import { StatsIndex, createRng, type DraftState, type Side, type StatsFile } from "@draft-vs/shared";
-import { loadStats, playablePatches } from "./lib/stats";
+import { StatsIndex, createRng, type ChampionInfo, type DraftState, type Side, type StatsFile } from "@draft-vs/shared";
+import { loadStats, playablePatches, type DataSource, type LoadedStats } from "./lib/stats";
 import { Start, type StartChoice } from "./screens/Start";
 import { Draft } from "./screens/Draft";
 import { Result } from "./screens/Result";
@@ -15,6 +15,10 @@ export interface Session {
   nicknames: Record<Side, string>;
   /** side controlled by player 1 (the AI or player 2 takes the other) */
   playerSide: Side;
+  /** Pro draft (GRID) or solo queue draft (Riot API) */
+  source: DataSource;
+  /** Pro draft: the pro team each side plays as (player 1's choice vs a random team) */
+  teamIds?: Partial<Record<Side, string>>;
   patch: string;
   seed: number;
 }
@@ -32,7 +36,7 @@ const IDLE_MS = 90_000;
 export function App() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [stats, setStats] = useState<StatsFile>();
+  const [stats, setStats] = useState<LoadedStats>();
   const [error, setError] = useState<string>();
   const [session, setSession] = useState<Session>();
   const [finished, setFinished] = useState<Finished>();
@@ -62,10 +66,21 @@ export function App() {
     };
   }, [location.pathname, navigate]);
 
-  const draftIdx = useMemo(() => (stats && session ? new StatsIndex(stats, session.patch) : undefined), [stats, session]);
-  const resultIdx = useMemo(
-    () => (stats && finished ? new StatsIndex(stats, finished.session.patch) : undefined),
-    [stats, finished],
+  const statsFor = (source: DataSource): StatsFile | undefined => (source === "soloq" ? stats?.soloq : stats?.pro);
+  const draftIdx = useMemo(() => {
+    const s = session && statsFor(session.source);
+    return s && session ? new StatsIndex(s, session.patch) : undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stats, session]);
+  const resultIdx = useMemo(() => {
+    const s = finished && statsFor(finished.session.source);
+    return s && finished ? new StatsIndex(s, finished.session.patch) : undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stats, finished]);
+  /** Every champion from both sources, for leaderboard icons. */
+  const allChampions = useMemo<ChampionInfo[]>(
+    () => [...(stats?.pro.champions ?? []), ...(stats?.soloq?.champions ?? [])],
+    [stats],
   );
 
   if (error)
@@ -75,16 +90,35 @@ export function App() {
   /** `replace` for "Play again", so back from the new draft goes to start, not the old result. */
   const begin = (choice: StartChoice, replace = false) => {
     const rng = createRng();
-    const patches = playablePatches(stats);
+    const source: DataSource = choice.source === "soloq" && stats.soloq ? "soloq" : "pro";
+    const data = statsFor(source)!;
+    const patches = playablePatches(data);
     setLastChoice(choice);
-    const playerSide: Side = rng.next() < 0.5 ? "blue" : "red";
+    // Player 1's side: chosen, or a coin flip. (Always roll so the seed sequence stays the same.)
+    const coin: Side = rng.next() < 0.5 ? "blue" : "red";
+    const playerSide: Side = choice.side === "random" ? coin : choice.side;
     const otherSide: Side = playerSide === "blue" ? "red" : "blue";
+    // Pro draft: you play as your chosen team (Cloud9 by default) against a random pro team.
+    let teamIds: Session["teamIds"];
+    let nicknames = choice.nicknames;
+    if (source === "pro") {
+      const teams = playableTeams(data);
+      const mine = choice.team && teams.some((t) => t.id === choice.team) ? choice.team : defaultTeam(data);
+      const others = teams.filter((t) => t.id !== mine);
+      if (mine && others.length) {
+        const opponent = rng.pick(others);
+        teamIds = { [playerSide]: mine, [otherSide]: opponent.id };
+        if (choice.mode !== "local") nicknames = { ...nicknames, red: opponent.name };
+      }
+    }
     setSession({
       mode: choice.mode,
       // StartChoice uses blue = player 1, red = player 2 / AI; map them onto the random sides.
-      nicknames: { [playerSide]: choice.nicknames.blue, [otherSide]: choice.nicknames.red } as Record<Side, string>,
+      nicknames: { [playerSide]: nicknames.blue, [otherSide]: nicknames.red } as Record<Side, string>,
+      teamIds,
       playerSide,
-      patch: rng.pick(patches.length ? patches : stats.patches),
+      source,
+      patch: rng.pick(patches.length ? patches : data.patches),
       seed: rng.seed,
     });
     navigate(PATHS.draft, { replace });
@@ -101,7 +135,16 @@ export function App() {
         <Routes>
           <Route
             path={PATHS.start}
-            element={<Start initial={lastChoice} onStart={(c) => begin(c)} onLeaderboard={() => navigate(PATHS.board)} />}
+            element={<Start
+                initial={lastChoice}
+                soloqInfo={stats.soloq && soloqSummary(stats.soloq)}
+                proInfo={proSummary(stats.pro)}
+                proDates={proDates(stats.pro)}
+                teams={playableTeams(stats.pro)}
+                defaultTeam={defaultTeam(stats.pro)}
+                onStart={(c) => begin(c)}
+                onLeaderboard={() => navigate(PATHS.board)}
+              />}
           />
           <Route
             path={PATHS.draft}
@@ -143,12 +186,50 @@ export function App() {
               )
             }
           />
-          <Route path={PATHS.board} element={<Leaderboard onBack={back} champions={stats.champions} />} />
+          <Route path={PATHS.board} element={<Leaderboard onBack={back} champions={allChampions} initialSource={lastChoice?.source} />} />
           <Route path="*" element={<Navigate to={PATHS.start} replace />} />
         </Routes>
       </main>
-      <DataInfo stats={stats} patch={patch} />
+      <DataInfo
+        stats={stats}
+        source={location.pathname === PATHS.result ? finished?.session.source : location.pathname === PATHS.draft ? session?.source : undefined}
+        patch={patch}
+      />
       <RiotNotice />
     </div>
   );
+}
+
+/** "1,000 NA games · Nov 5–19" style summary for the start screen. */
+function soloqSummary(s: StatsFile): string {
+  const i = s.sourceInfo ?? {};
+  const region = String(i.platform ?? "").replace(/\d+$/, "").toUpperCase();
+  const fmt = (d: unknown) =>
+    typeof d === "string" && d ? new Date(d + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
+  const range = i.from && i.to ? ` · ${fmt(i.from)}–${fmt(i.to)}` : "";
+  return `${s.totalGames.toLocaleString()} ${region} games${range}`;
+}
+
+/** Teams with enough games to have a real champion history. */
+export const playableTeams = (s: StatsFile) =>
+  (s.teams ?? []).filter((t) => t.games >= 30).sort((a, b) => a.name.localeCompare(b.name));
+
+/** Cloud9 if it's in the data, else the team with the most games. */
+export function defaultTeam(s: StatsFile): string | undefined {
+  const teams = playableTeams(s);
+  return (teams.find((t) => /cloud9/i.test(t.name)) ?? [...teams].sort((a, b) => b.games - a.games)[0])?.id;
+}
+
+/** "2025 & 2026 seasons · 1,720 games" for the Pro draft option (exact dates in proDates). */
+function proSummary(s: StatsFile): string {
+  const seasons = String(s.sourceInfo?.seasons ?? "").replace("–", " & ");
+  return [seasons && `${seasons} seasons`, `${s.totalGames.toLocaleString()} games`].filter(Boolean).join(" · ");
+}
+
+/** "Jan 15, 2025 – Oct 13, 2026" */
+export function proDates(s: StatsFile): string | undefined {
+  const i = s.sourceInfo ?? {};
+  const day = (d: unknown) =>
+    typeof d === "string" && d ? new Date(d + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
+  return i.from && i.to ? `${day(i.from)} – ${day(i.to)}` : undefined;
 }

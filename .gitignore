@@ -14,9 +14,16 @@ stl-hackathon-2026-grid-starter/
 *.jsonl
 # Anything derived from the data (stats, caches, extracts, local DBs)
 generated/
+# Team logos (team-logos/*.png) are committed. SOURCES.tsv maps GRID team ids/names, so it stays local.
+team-logos/SOURCES.tsv
 *.parquet
 *.sqlite
 *.sqlite-*
 *.db
 *.duckdb
 *.csv
+
+# Firebase CLI cache and logs
+.firebase/
+firebase-debug*.log
+firestore-debug.log

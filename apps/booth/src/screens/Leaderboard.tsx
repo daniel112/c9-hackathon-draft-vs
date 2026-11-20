@@ -8,13 +8,16 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { ChampionIcon } from "../components/ChampionIcon";
+import { TeamLogo } from "../components/TeamLogo";
+import type { DataSource } from "../lib/stats";
 import { clearLeaderboard, exportCsv, useLeaderboard, type Range } from "../lib/leaderboard";
 
-export function Leaderboard(props: { onBack: () => void; champions: ChampionInfo[] }) {
+export function Leaderboard(props: { onBack: () => void; champions: ChampionInfo[]; initialSource?: DataSource }) {
   const [range, setRange] = useState<Range>("today");
+  const [source, setSource] = useState<DataSource>(props.initialSource ?? "pro");
   // Entries store champion names; map back to ids for icons.
   const idByName = useMemo(() => new Map(props.champions.map((c) => [c.name, c.id])), [props.champions]);
-  const rows = useLeaderboard(20, range);
+  const rows = useLeaderboard(20, range, source);
 
   // Hidden admin: Shift+click the title to export or reset.
   const admin = async (e: React.MouseEvent) => {
@@ -37,12 +40,20 @@ export function Leaderboard(props: { onBack: () => void; champions: ChampionInfo
         <h1 onClick={admin} className="font-heading text-4xl font-bold select-none">
           Leader<span className="text-primary">board</span>
         </h1>
-        <Tabs value={range} onValueChange={(v) => setRange(v as Range)}>
-          <TabsList>
-            <TabsTrigger value="today">Today</TabsTrigger>
-            <TabsTrigger value="all">All time</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <div className="flex flex-wrap gap-2">
+          <Tabs value={source} onValueChange={(v) => setSource(v as DataSource)}>
+            <TabsList>
+              <TabsTrigger value="pro">Pro draft</TabsTrigger>
+              <TabsTrigger value="soloq">Solo queue</TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <Tabs value={range} onValueChange={(v) => setRange(v as Range)}>
+            <TabsList>
+              <TabsTrigger value="today">Today</TabsTrigger>
+              <TabsTrigger value="all">All time</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
       </div>
 
       <Card className="py-2">
@@ -72,7 +83,16 @@ export function Leaderboard(props: { onBack: () => void; champions: ChampionInfo
                   <TableCell className={cn("font-bold tabular-nums", i === 0 ? "text-primary" : "text-muted-foreground")}>
                     {i + 1}
                   </TableCell>
-                  <TableCell className="font-medium">{r.nickname}</TableCell>
+                  <TableCell className="font-medium">
+                    {r.nickname}
+                    {r.matchup && (
+                      <div className="flex items-center gap-1.5 text-xs font-normal text-muted-foreground">
+                        {r.teamIds && <TeamLogo id={r.teamIds[0]} name={r.matchup.split(" vs ")[0] ?? ""} className="size-4 text-[0.4rem]" />}
+                        {r.matchup}
+                        {r.teamIds && <TeamLogo id={r.teamIds[1]} name={r.matchup.split(" vs ")[1] ?? ""} className="size-4 text-[0.4rem]" />}
+                      </div>
+                    )}
+                  </TableCell>
                   <TableCell className="text-right text-lg font-bold tabular-nums">{r.score.toFixed(1)}</TableCell>
                   <TableCell>
                     <Badge variant={r.won ? "default" : "secondary"}>{r.won ? "Won" : "Lost"}</Badge>

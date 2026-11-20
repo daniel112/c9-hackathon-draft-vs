@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "csv-parse/sync";
-import { LANES, type DraftRow, type Side, type StatsFile } from "@draft-vs/shared";
+import { LANES, type DraftRow, type Side, type StatsFile, type TeamChampRow, type TeamInfo } from "@draft-vs/shared";
 import { zstdLines } from "./zstd-lines";
 import { assignLanes, type TeamSlot } from "./lanes";
 import { comparePatch, Counter, countGames, type CountGame } from "./counts";
@@ -31,6 +31,8 @@ const readCsv = (rel: string): Row[] =>
 interface ValidGame extends CountGame {
   gameId: string;
   seriesId: string;
+  /** ISO start time from meta/games.csv */
+  startedAt: string;
 }
 
 function loadGames(): ValidGame[] {
@@ -67,6 +69,7 @@ function loadGames(): ValidGame[] {
   return kept.map(({ g, teams }) => ({
     gameId: g.game_id!,
     seriesId: g.series_id!,
+    startedAt: g.started_at!,
     patch: g.patch!,
     winner: g.winner_team_id!,
     teams: teams.map((t) => {
@@ -75,6 +78,41 @@ function loadGames(): ValidGame[] {
       return { teamId: t.teamId, side: t.side, champs };
     }),
   }));
+}
+
+/** Each team's record with and against every champion, all patches. */
+function buildTeamStats(games: ValidGame[]): { teams: TeamInfo[]; teamChamps: TeamChampRow[] } {
+  const names = new Map(readCsv("meta/teams.csv").map((t) => [t.team_id!, t.name!]));
+  const teams = new Map<string, TeamInfo>();
+  const rows = new Counter<TeamChampRow>();
+  const row = (team: string, champ: string) =>
+    rows.bump(`${team}|${champ}`, () => ({ team, champ, games: 0, wins: 0, vsGames: 0, vsWins: 0 }), () => {});
+  for (const g of games) {
+    for (const t of g.teams) {
+      const won = t.teamId === g.winner ? 1 : 0;
+      const info = teams.get(t.teamId) ?? { id: t.teamId, name: names.get(t.teamId) ?? t.teamId, games: 0, wins: 0 };
+      info.games++;
+      info.wins += won;
+      teams.set(t.teamId, info);
+      const enemy = g.teams.find((o) => o.teamId !== t.teamId)!;
+      for (const c of t.champs) {
+        row(t.teamId, c);
+        const r = rows.rows.get(`${t.teamId}|${c}`)!;
+        r.games++;
+        r.wins += won;
+      }
+      for (const c of enemy.champs) {
+        row(t.teamId, c);
+        const r = rows.rows.get(`${t.teamId}|${c}`)!;
+        r.vsGames++;
+        r.vsWins += won;
+      }
+    }
+  }
+  return {
+    teams: [...teams.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    teamChamps: [...rows.rows.values()],
+  };
 }
 
 interface CachedDraft {
@@ -147,22 +185,32 @@ async function main() {
   const draft = META_ONLY ? [] : await buildDraftStats(games, names);
 
   const used = new Set([...meta.champLane.map((r) => r.champ), ...draft.map((r) => r.champ)]);
+  const starts = games.map((g) => g.startedAt).filter(Boolean).sort();
+  const from = starts[0]?.slice(0, 10) ?? "";
+  const to = starts[starts.length - 1]?.slice(0, 10) ?? "";
   const stats: StatsFile = {
     version: 1,
     source: "grid",
+    sourceInfo: {
+      from,
+      to,
+      seasons: from && to ? (from.slice(0, 4) === to.slice(0, 4) ? from.slice(0, 4) : `${from.slice(0, 4)}–${to.slice(0, 4)}`) : "",
+      leagues: "LCK, LEC, LTA, LCS",
+    },
     generatedAt: new Date().toISOString(),
     patches: Object.keys(meta.gamesByPatch).sort(comparePatch),
     totalGames: games.length,
     ...meta,
     champions: [...used].map((id) => ({ id, name: names.get(id) ?? id })).sort((a, b) => a.name.localeCompare(b.name)),
     draft,
+    ...buildTeamStats(games),
   };
   const out = resolve(OUT_DIR, "stats.json");
   writeFileSync(out, JSON.stringify(stats));
   console.log(
     `wrote ${out} — ${stats.champions.length} champions, ${stats.patches.length} patches, ` +
       `${stats.champLane.length} champ-lane, ${stats.laneMatchups.length} matchup, ${stats.synergy.length} synergy, ` +
-      `${stats.draft.length} draft rows`,
+      `${stats.draft.length} draft rows, ${stats.teams?.length} teams, ${stats.teamChamps?.length} team-champion rows`,
   );
   await updateIcons();
 }
