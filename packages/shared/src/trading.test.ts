@@ -10,6 +10,9 @@ import {
   currentStep,
   pickChampion,
   recommendBans,
+  aiMove,
+  createRng,
+  openRoleShare,
   comfortPicks,
   strugglesAgainst,
   scoreDraft,
@@ -183,5 +186,49 @@ describe("scouting panels", () => {
   });
   it("struggles against: losing records with at least 3 games", () => {
     expect(strugglesAgainst(withTeams, newDraft("15.1", "blue"), "T").map((r) => [r.champ, r.label])).toEqual([["c7", "1–5"]]);
+  });
+});
+
+describe("role-aware bans", () => {
+  // c8 (bot) and c9 (support) are the most-banned champions; c5 (top) is next.
+  const idxBans = new StatsIndex(
+    {
+      ...fixture,
+      draft: [
+        { champ: "c8", patch: "15.1", bans: 90, firstPicks: 0 },
+        { champ: "c9", patch: "15.1", bans: 85, firstPicks: 0 },
+        { champ: "c5", patch: "15.1", bans: 30, firstPicks: 0 },
+      ],
+    },
+    "15.1",
+  );
+  // Ban phase 2, blue to ban (step 13). Red has already picked its bot (c3) and support (c4).
+  const d: DraftState = {
+    ...newDraft("15.1", "blue"),
+    step: 13,
+    teams: {
+      blue: { bans: ["c0", "c1", "c2"], order: ["c6", "c7"], picks: { jungle: "c6", bot: "c7" } },
+      red: { bans: ["x1", "x2", "x3", "x4"], order: ["c3", "c4"], picks: { bot: "c3", support: "c4" } },
+    },
+    taken: ["c0", "c1", "c2", "c3", "c4", "c6", "c7", "x1", "x2", "x3", "x4"],
+  };
+
+  it("open-role share: 0 when all of a champion's roles are filled, 1 when open", () => {
+    expect(openRoleShare(idxBans, "c8", ["top", "jungle", "mid"])).toBe(0);
+    expect(openRoleShare(idxBans, "c5", ["top", "jungle", "mid"])).toBe(1);
+  });
+
+  it("the AI doesn't ban champions for roles the enemy has already filled", () => {
+    for (const level of ["easy", "normal", "hard"] as const)
+      for (let seed = 1; seed <= 15; seed++) {
+        const m = aiMove(idxBans, d, level, createRng(seed));
+        expect(["c8", "c9"]).not.toContain(m.champ);
+      }
+    expect(aiMove(idxBans, d, "normal", createRng(1)).champ).toBe("c5");
+  });
+
+  it("ban suggestions skip filled roles too", () => {
+    expect(recommendBans(idxBans, d, "blue", 5).map((b) => b.champ)).not.toEqual(expect.arrayContaining(["c8"]));
+    expect(recommendBans(idxBans, d, "blue", 5).map((b) => b.champ)).not.toEqual(expect.arrayContaining(["c9"]));
   });
 });
