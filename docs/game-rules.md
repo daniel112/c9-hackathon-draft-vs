@@ -24,6 +24,10 @@ The patch is picked at random from patches with at least 30 games in the chosen 
 
 ## 1. Draft (bans and picks)
 
+**Matchup intro (Pro draft vs AI: Easy, Normal, Hard).** After PLAY, a full-screen cinematic: your team on one side (logo, name, side, record in the data, your name), a big VS, and a roulette of pro teams on the other side that spins, slows down and lands on your random opponent, then shows its side and record. It continues to the draft by itself about two seconds after the reveal (about 6 seconds in all); click, Enter, Space or Skip to go straight on. The draft clock and the AI wait until it's over. vs Friend and solo queue drafts skip it.
+
+**Scouting period (Easy, Pro draft only).** Before the first ban, the middle of the screen shows a scouting report with no clock: each team's comfort picks (yours "you're best with these", theirs "ban these") and the champions each team struggles against (yours "watch out for these", theirs "pick these"), plus three tips. Nothing happens until you press **START DRAFT** (or Enter); then the first turn's clock starts. Normal, Hard, vs Friend and solo queue drafts start straight away.
+
 Pro draft order, 20 steps, 30 seconds per human turn.
 
 **Layout (broadcast style).** Team bars across the top (logo and name; blue left, red right). The champion pool is in the middle, with a scouting panel on each side. Bans sit in a row above the pick strip, split **3 · 2** per team (ban phase 1 and ban phase 2; red mirrored). The bottom strip holds five portrait pick cards per team around a centre block with the phase, both draft scores and the countdown (an arrow points at the team on the clock). A timer bar along the top of the strip drains toward the centre on the acting team's half.
@@ -51,6 +55,7 @@ Comfort picks are the team's most-played champions with its record; "struggles a
 
 **Ban turns.** When it's your ban:
 - In Pro draft the champion cards switch to the **opposing team's** record (★ in their side colour, "Their pool" filter), so you can see what they're good at. On your picks they switch back to your own team.
+- Bans only target roles the other team still has to fill: once they've picked a bot laner, bot-only champions drop out of the AI's bans and the suggestions (flex champions count by how often they play an open role), and their comfort list marks them "role filled".
 - **Suggested bans** (up to three, also tagged "Best ban" on their cards): the champions that would raise the enemy's score lead the most if they picked one next, given everything picked and banned so far. In Pro draft that includes the enemy team's comfort picks and record. Click a suggestion to ban it. Hover for the estimated swing in points.
 
 **Role filter.** Above the champion list, filter by lane (All, Top, Jungle, Mid, Bot, Support). It groups champions by their **usual role**: the lane they're most played in across all pro games in the data. It's only a browsing aid; it doesn't decide where a champion ends up. Hover a champion to see its usual role and how often it's played there (for example "Usually support (100% of its pro games)"). Pro play has some surprises, like Shen mostly played support and Malphite mostly jungle.

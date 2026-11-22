@@ -8,6 +8,8 @@
  */
 import type { ChampId, DraftState, Lane, Side } from "./types";
 import { autoLanes } from "./lanes";
+import { openLanes } from "./draft";
+import { openRoleShare } from "./ai";
 import { scoreSide } from "./scoring";
 import type { StatsIndex } from "./stats";
 
@@ -40,7 +42,11 @@ export function recommendBans(idx: StatsIndex, d: DraftState, side: Side, count 
   return idx
     .pool()
     .filter((c) => !taken.has(c))
-    .map((champ) => ({ champ, threat: gap(idx, withPick(idx, d, enemy, champ), enemy) - base }))
+    // Weighted by how likely the enemy is to still want it: roles they've filled don't count.
+    .map((champ) => ({
+      champ,
+      threat: (gap(idx, withPick(idx, d, enemy, champ), enemy) - base) * openRoleShare(idx, champ, openLanes(d, enemy)),
+    }))
     .filter((s) => s.threat > 0)
     .sort((a, b) => b.threat - a.threat)
     .slice(0, count);
@@ -56,11 +62,14 @@ export interface ScoutRow {
   label: string;
   /** good for the panel's reader (green) or bad (red) */
   tone: "good" | "bad" | "neutral";
+  /** the team has already filled the roles this champion plays (not a real threat any more) */
+  roleFilled?: boolean;
 }
 
 /** A team's most-played champions with its record on them (most games first). */
-export function comfortPicks(idx: StatsIndex, d: DraftState, team: string, count = 5): ScoutRow[] {
+export function comfortPicks(idx: StatsIndex, d: DraftState, team: string, count = 5, side?: Side): ScoutRow[] {
   const taken = new Set(d.taken);
+  const open = side ? openLanes(d, side) : undefined;
   return idx
     .pool()
     .concat(idx.stats.champions.map((c) => c.id))
@@ -75,6 +84,7 @@ export function comfortPicks(idx: StatsIndex, d: DraftState, team: string, count
       label: `${r.wins}–${r.games - r.wins}`,
       // Neutral: a strong comfort pick is good news for one team and a threat to the other.
       tone: "neutral",
+      roleFilled: open ? openRoleShare(idx, champ, open) < 0.2 : undefined,
     }));
 }
 

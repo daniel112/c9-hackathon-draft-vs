@@ -46,6 +46,7 @@ import { ChampionIcon } from "../components/ChampionIcon";
 import { ChampionSplash } from "../components/ChampionSplash";
 import { LaneIcon } from "../components/LaneIcon";
 import { TeamLogo } from "../components/TeamLogo";
+import { MatchupIntro } from "../components/MatchupIntro";
 import type { Session } from "../App";
 
 const TURN_SECONDS = 30;
@@ -82,6 +83,19 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
   const [hovered, setHovered] = useState<ChampId>();
 
   const [trade, setTrade] = useState<Trade>();
+  /**
+   * Easy + Pro draft only: a scouting period before the draft, with no clock, so new players can
+   * read both teams' reports. START DRAFT (or Enter) ends it.
+   */
+  const [scouting, setScouting] = useState(session.mode === "easy" && session.source === "pro" && !!session.teamIds);
+  /** Pro draft vs AI: a full-screen "your team VS ???" cinematic first; the opponent roulette lands on the real one. */
+  const [intro, setIntro] = useState(session.source === "pro" && session.mode !== "local" && !!session.teamIds);
+  /** Nothing moves (no clock, no AI) during the intro or the scouting period. */
+  const paused = intro || scouting;
+  const startDraft = () => {
+    setScouting(false);
+    setTimeLeft(TURN_SECONDS);
+  };
 
   const step = currentStep(draft);
   const isAiTurn = !!step && session.mode !== "local" && step.side !== session.playerSide;
@@ -122,18 +136,18 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
 
   // AI turn
   useEffect(() => {
-    if (!isAiTurn || session.mode === "local") return;
+    if (paused || !isAiTurn || session.mode === "local") return;
     const t = setTimeout(() => {
       const m = aiMove(idx, draft, session.mode as "easy" | "normal" | "hard", rng);
       act(m.champ);
     }, AI_DELAY_MS);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft, isAiTurn]);
+  }, [draft, isAiTurn, paused]);
 
   // Human turn timer: on timeout, lock in the hovered champion, or a sensible random one if none.
   useEffect(() => {
-    if (!step || isAiTurn) return;
+    if (paused || !step || isAiTurn) return;
     if (timeLeft <= 0) {
       act(hovered && !draft.taken.includes(hovered) ? hovered : aiMove(idx, draft, "easy", rng).champ);
       return;
@@ -141,7 +155,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
     const t = setTimeout(() => setTimeLeft((s) => s - 1), 1000);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timeLeft, step, isAiTurn]);
+  }, [timeLeft, step, isAiTurn, paused]);
 
   // Trading: the AI makes its swaps shortly after the phase starts.
   const tradeStarted = !!trade;
@@ -195,14 +209,17 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
     return team ? idx.teamName(team) : undefined;
   };
 
-  const humanTurn = !!step && !isAiTurn;
+  const humanTurn = !!step && !isAiTurn && !paused;
   const lockIn = () => {
     if (humanTurn && hovered && !draft.taken.includes(hovered)) act(hovered);
   };
   // Enter locks in the hovered champion (unless typing in the search box).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Enter" && !(e.target instanceof HTMLInputElement)) lockIn();
+      if (e.key !== "Enter" || e.target instanceof HTMLInputElement) return;
+      if (intro) return; // the intro handles its own keys
+      if (scouting) startDraft();
+      else lockIn();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -256,7 +273,9 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
   };
 
   const stepIdx = draft.step;
-  const phaseLabel = trade
+  const phaseLabel = scouting
+    ? "Scouting"
+    : trade
     ? "Trading"
     : !step
       ? "Draft complete"
@@ -279,8 +298,25 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
     onChampion: (c: ChampId) => humanTurn && !draft.taken.includes(c) && setHovered(c),
   };
 
+  const aiSideTeam = aiSide ? session.teamIds?.[aiSide] : undefined;
+  const myTeam = session.teamIds?.[session.playerSide];
+
   return (
     <div className="grid gap-3">
+      {intro && myTeam && aiSideTeam && (
+        <MatchupIntro
+          idx={idx}
+          mine={myTeam}
+          opponent={aiSideTeam}
+          mySide={session.playerSide}
+          playerName={session.nicknames[session.playerSide]}
+          seed={session.seed}
+          onDone={() => {
+            setIntro(false);
+            setTimeLeft(TURN_SECONDS);
+          }}
+        />
+      )}
       <TopBars
         idx={idx}
         names={session.nicknames}
@@ -299,9 +335,18 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
       />
 
       <div className="grid gap-3 xl:grid-cols-[260px_minmax(0,1fr)_260px]">
-        <ScoutPanel side="blue" {...panelProps} />
+        <ScoutPanel side="blue" {...panelProps} hidden={scouting} />
 
-        {trade ? (
+        {scouting ? (
+          <ScoutingReport
+            idx={idx}
+            draft={draft}
+            teamIds={session.teamIds!}
+            names={session.nicknames}
+            viewer={actingSide}
+            onStart={startDraft}
+          />
+        ) : trade ? (
           <TradingCard
             trade={trade}
             canTrade={canTrade}
@@ -530,21 +575,21 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
         </Card>
         )}
 
-        <ScoutPanel side="red" {...panelProps} />
+        <ScoutPanel side="red" {...panelProps} hidden={scouting} />
       </div>
 
       <section aria-label="Draft board" className="grid gap-2">
         <BanRow
           draft={draft}
           idx={idx}
-          banningSide={step?.type === "ban" ? step.side : undefined}
+          banningSide={!paused && step?.type === "ban" ? step.side : undefined}
           hover={humanTurn && step?.type === "ban" ? hovered : undefined}
         />
         <PickStrip
           draft={draft}
           idx={idx}
           showLanes={!!trade}
-          pickingSide={step?.type === "pick" ? step.side : undefined}
+          pickingSide={!paused && step?.type === "pick" ? step.side : undefined}
           hover={humanTurn && step?.type === "pick" ? hovered : undefined}
           tradable={{ blue: canTrade && humans.includes("blue") && !trade?.ready.blue, red: canTrade && humans.includes("red") && !trade?.ready.red }}
           selected={trade?.selected}
@@ -552,7 +597,9 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
           scores={{ blue: live.blue.total, red: live.red.total }}
           phase={phaseLabel}
           timer={
-            trade
+            paused
+              ? undefined
+              : trade
               ? { left: trade.secondsLeft, total: TRADE_PHASE_SECONDS, side: undefined, note: canTrade ? `trades close in ${trade.secondsLeft - TRADE_LOCK_SECONDS}s` : "runes and spells" }
               : step
                 ? { left: isAiTurn ? TURN_SECONDS : timeLeft, total: TURN_SECONDS, side: step.side, note: isAiTurn ? "thinking…" : `${session.nicknames[step.side]} ${step.type}s`, thinking: isAiTurn }
@@ -844,7 +891,11 @@ function ScoutList(props: {
               <button
                 onClick={() => props.onChampion(r.champ)}
                 disabled={r.taken}
-                className="flex w-full items-center gap-2 rounded-md px-1 py-0.5 text-left text-sm enabled:hover:bg-accent disabled:opacity-45"
+                title={r.roleFilled ? "Their team has already filled this champion's role" : undefined}
+                className={cn(
+                  "flex w-full items-center gap-2 rounded-md px-1 py-0.5 text-left text-sm enabled:hover:bg-accent disabled:opacity-45",
+                  r.roleFilled && !r.taken && "opacity-55",
+                )}
               >
                 <ChampionIcon id={r.champ} name={props.idx.name(r.champ)} className={cn("size-7", r.taken && "grayscale")} />
                 <span className={cn("min-w-0 flex-1 truncate", r.taken && "line-through")}>{props.idx.name(r.champ)}</span>
@@ -854,7 +905,7 @@ function ScoutList(props: {
                     r.taken ? "text-muted-foreground" : r.tone === "good" ? "text-good" : r.tone === "bad" ? "text-bad" : "text-foreground",
                   )}
                 >
-                  {r.taken ? "gone" : r.label}
+                  {r.taken ? "gone" : r.roleFilled ? "role filled" : r.label}
                 </span>
               </button>
             </li>
@@ -919,8 +970,11 @@ function ScoutPanel(props: {
   teamIds?: Partial<Record<Side, string>>;
   names: Record<Side, string>;
   onChampion: (c: ChampId) => void;
+  /** the scouting report takes over before the draft */
+  hidden?: boolean;
 }) {
   const { side, draft, idx } = props;
+  if (props.hidden) return <div className="hidden xl:block" aria-hidden />;
   const team = props.teamIds?.[side];
   const pro = !!team;
   const mine = side === props.viewer;
@@ -931,7 +985,7 @@ function ScoutPanel(props: {
 
   if (!props.trade && props.step) {
     if (banPhase) {
-      if (pro) list("comfort", mine ? "Your comfort picks" : "Their comfort picks", comfortPicks(idx, draft, team!), "No games in the data.", mine ? "protect" : "ban these");
+      if (pro) list("comfort", mine ? "Your comfort picks" : "Their comfort picks", comfortPicks(idx, draft, team!, 5, side), "No games in the data.", mine ? "protect" : "ban these");
       else if (!mine) list("banned", "Most banned", mostBanned(idx, draft), "No ban data.", "this patch");
     } else if (mine) {
       const first = draft.teams[side].order[0];
@@ -1063,6 +1117,89 @@ function TradingCard(props: {
             Start the game
           </Button>
         )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/**
+ * Easy mode (Pro draft): a full scouting report before the draft starts, with no clock.
+ * Each team's comfort picks and the champions it struggles against, plus three plain tips.
+ */
+function ScoutingReport(props: {
+  idx: StatsIndex;
+  draft: DraftState;
+  teamIds: Partial<Record<Side, string>>;
+  names: Record<Side, string>;
+  viewer: Side;
+  onStart: () => void;
+}) {
+  const { idx, draft } = props;
+  const column = (side: Side) => {
+    const team = props.teamIds[side];
+    if (!team) return null;
+    const mine = side === props.viewer;
+    return (
+      <section
+        key={side}
+        className={cn("grid content-start gap-4 rounded-xl border-t-4 bg-background/40 p-4", side === "blue" ? "border-t-blue-side" : "border-t-red-side")}
+      >
+        <div className="flex items-center gap-3">
+          <TeamLogo id={team} name={idx.teamName(team)} className="size-10" />
+          <div className="min-w-0">
+            <div className="truncate font-heading text-xl font-black uppercase">{idx.teamName(team)}</div>
+            <div className={cn("text-xs", sideText(side))}>{mine ? "Your team" : "Opponent"} · {side === "blue" ? "Blue side, picks first" : "Red side, picks last"}</div>
+          </div>
+        </div>
+        <ScoutList
+          title="Comfort picks"
+          hint={mine ? "you're best with these" : "ban these"}
+          rows={comfortPicks(idx, draft, team, 6)}
+          idx={idx}
+          empty="No games in the data."
+          onChampion={() => {}}
+        />
+        <ScoutList
+          title="Struggles against"
+          hint={mine ? "watch out for these" : "pick these"}
+          rows={strugglesAgainst(idx, draft, team, 4)}
+          idx={idx}
+          empty="No clear weak spots in the data."
+          onChampion={() => {}}
+        />
+      </section>
+    );
+  };
+  return (
+    <Card className="gap-4 py-5 animate-in fade-in duration-500">
+      <CardHeader className="px-5">
+        <CardTitle className="flex items-center gap-2 text-2xl">
+          <Search className="size-5 text-primary" /> Scouting report
+        </CardTitle>
+        <p className="text-sm text-muted-foreground">Take your time: the clock starts when you press START DRAFT.</p>
+      </CardHeader>
+      <CardContent className="grid gap-4 px-5">
+        <div className="grid gap-3 md:grid-cols-2">
+          {column("blue")}
+          {column("red")}
+        </div>
+        <ul className="grid gap-1.5 rounded-lg border bg-accent/30 px-4 py-3 text-sm sm:grid-cols-3">
+          <li>
+            <Ban className="mr-1.5 inline size-4 text-bad" />
+            Ban their comfort picks first.
+          </li>
+          <li>
+            <Star className="mr-1.5 inline size-4 text-primary" />
+            Pick what your team wins with (★ on the cards).
+          </li>
+          <li>
+            <ArrowLeftRight className="mr-1.5 inline size-4 text-primary" />
+            Don't worry about lanes: you can swap after the picks.
+          </li>
+        </ul>
+        <Button size="lg" onClick={props.onStart} className="h-14 justify-self-center px-12 text-xl font-black tracking-wide">
+          START DRAFT
+        </Button>
       </CardContent>
     </Card>
   );

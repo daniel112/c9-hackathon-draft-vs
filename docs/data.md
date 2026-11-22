@@ -175,7 +175,8 @@ Partial drafts score fine (empty lanes count 0), which is how the live score upd
 ## Where else the stats are used
 
 - **Lanes during the draft**: picks have no lane until the [trading phase](game-rules.md#2-trading-phase-flex-swaps). For scoring, each team's champions are fitted to lanes by maximising Σ log P(lane | champion) from pro role history ([`lanes.ts`](../packages/shared/src/lanes.ts)).
-- **Suggested bans** ([`recommend.ts`](../packages/shared/src/recommend.ts)): for each available champion, add it to the enemy's picks (lanes re-fitted) and measure the change in the enemy's score lead, including team history in Pro draft. The top three with a positive swing are shown. Takes a few milliseconds.
+- **Suggested bans** ([`recommend.ts`](../packages/shared/src/recommend.ts)): for each available champion, add it to the enemy's picks (lanes re-fitted) and measure the change in the enemy's score lead, including team history in Pro draft, then multiply by its **open-role share**.
+- **Open-role share** (`openRoleShare` in [`ai.ts`](../packages/shared/src/ai.ts)): the share of a champion's pro games played in roles the enemy still has to fill (their picks' lanes come from the hidden lane fit). A bot-only champion is 0 once the enemy has its bot laner, a mid/top flex pick counts by how often it plays the open role, and a champion with no role history counts as 1. AI bans (all levels), suggested bans and the "ban these" comfort list (shown as "role filled") all use it, so nobody wastes a ban on a role that's already taken. The top three with a positive swing are shown. Takes a few milliseconds.
 - **AI trades** ([`trading.ts`](../packages/shared/src/trading.ts)) try all 120 lane arrangements of the AI's five champions and keep the best (own score for Normal, score gap for Hard).
 - **AI** ([`ai.ts`](../packages/shared/src/ai.ts)) chooses from the 40 most-played available champions.
   - Easy: random, weighted by pick and ban rate.
