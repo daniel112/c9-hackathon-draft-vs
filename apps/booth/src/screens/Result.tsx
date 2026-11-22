@@ -1,9 +1,19 @@
-import { useEffect, useMemo, useState } from "react";
-import { Home, RotateCcw, Trophy } from "lucide-react";
-import { LANES, scoreDraft, simulateGame, type DraftState, type ScoreBreakdown, type Side, type StatsIndex } from "@draft-vs/shared";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Home, Radio, RotateCcw, Trophy } from "lucide-react";
+import {
+  LANES,
+  scoreDraft,
+  simulateGame,
+  type DraftState,
+  type PositionsFile,
+  type ScoreBreakdown,
+  type Side,
+  type StatsIndex,
+} from "@draft-vs/shared";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Slider } from "@/components/ui/slider";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import type { Session } from "../App";
@@ -11,8 +21,12 @@ import { saveEntry } from "../lib/leaderboard";
 import { sideText } from "./Draft";
 import { ChampionIcon } from "../components/ChampionIcon";
 import { TeamLogo } from "../components/TeamLogo";
+import { Minimap } from "../components/Minimap";
+import { loadPositions } from "../lib/positions";
 
 const TICK_MS = 450;
+/** Slower with the minimap, so champions have time to move between plays. */
+const MAP_TICK_MS = 1100;
 const ROWS: { key: keyof ScoreBreakdown; label: string }[] = [
   { key: "champStrength", label: "Champion strength" },
   { key: "laneMatchups", label: "Lane matchups" },
@@ -41,12 +55,51 @@ export function Result(props: {
   // A revisited result shows the whole game at once instead of replaying it.
   const [shown, setShown] = useState(props.alreadySaved ? sim.events.length : 0);
   const done = shown >= sim.events.length;
+  // Minimap: Pro draft only (positions come from GRID pro games).
+  const [pos, setPos] = useState<PositionsFile>();
+  useEffect(() => {
+    if (session.source !== "pro") return;
+    let live = true;
+    void loadPositions().then((p) => live && setPos(p));
+    return () => {
+      live = false;
+    };
+  }, [session.source]);
+  const withMap = !!pos;
+  /** Scrubbed position on the minimap timeline (events played); undefined = follow the live game. */
+  const [view, setView] = useState<number>();
+  const mapShown = view ?? shown;
+
+  // Play-by-play follows the newest event unless the reader scrolled up.
+  const tickerRef = useRef<HTMLDivElement>(null);
+  const stick = useRef(true);
+  const viewport = () => tickerRef.current?.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]') ?? null;
+  useEffect(() => {
+    const vp = viewport();
+    if (!vp) return;
+    const onScroll = () => {
+      stick.current = vp.scrollHeight - vp.scrollTop - vp.clientHeight < 40;
+    };
+    vp.addEventListener("scroll", onScroll);
+    return () => vp.removeEventListener("scroll", onScroll);
+  }, []);
+  useEffect(() => {
+    const vp = viewport();
+    // Instant (not smooth): a smooth scroll fires mid-way scroll events that would look like the reader scrolling up.
+    if (vp && stick.current && view === undefined) vp.scrollTop = vp.scrollHeight;
+  }, [shown, view]);
+  // When scrubbing, keep the selected event visible in the play-by-play.
+  useEffect(() => {
+    if (view === undefined) return;
+    tickerRef.current?.querySelector(`[data-event="${view - 1}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [view]);
+  const scrubTo = (n: number) => setView(!done && n >= shown ? undefined : n);
 
   useEffect(() => {
     if (done) return;
-    const t = setTimeout(() => setShown((n) => n + 1), TICK_MS);
+    const t = setTimeout(() => setShown((n) => n + 1), withMap ? MAP_TICK_MS : TICK_MS);
     return () => clearTimeout(t);
-  }, [shown, done]);
+  }, [shown, done, withMap]);
 
   // Save once the sim finishes. Humans only (AI scores don't go on the board).
   useEffect(() => {
@@ -105,7 +158,12 @@ export function Result(props: {
         <span className="text-center text-2xl font-bold text-muted-foreground sm:order-2">vs</span>
       </header>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div
+        className={cn(
+          "grid gap-4",
+          withMap ? "lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,1fr)]" : "lg:grid-cols-2",
+        )}
+      >
         <Card>
           <CardHeader>
             <CardTitle className="text-xl">Draft scores</CardTitle>
@@ -146,19 +204,61 @@ export function Result(props: {
           </CardContent>
         </Card>
 
+        {withMap && pos && (
+          <Card className="gap-3 py-4 lg:col-span-2 lg:row-start-1 xl:col-span-1 xl:col-start-2">
+            <CardContent className="mx-auto w-full max-w-[640px] px-4">
+              <Minimap pos={pos} draft={draft} events={sim.events} shown={mapShown} seed={session.seed} idx={idx} />
+              {/* timeline scrubber: drag back to see where everyone was at an earlier play */}
+              <div className="mt-3 grid gap-1.5">
+                <Slider
+                  min={0}
+                  max={Math.max(1, shown)}
+                  step={1}
+                  value={[mapShown]}
+                  onValueChange={([v]) => scrubTo(v ?? 0)}
+                  aria-label="Game timeline"
+                  disabled={shown === 0}
+                />
+                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span className="min-w-0 truncate">
+                    {mapShown === 0 ? (
+                      "Game start"
+                    ) : (
+                      <>
+                        <b className="text-foreground tabular-nums">{sim.events[mapShown - 1]!.minute}'</b> {sim.events[mapShown - 1]!.text}
+                      </>
+                    )}
+                  </span>
+                  {view !== undefined && (
+                    <Button size="sm" variant="outline" className="h-7 shrink-0" onClick={() => setView(undefined)}>
+                      <Radio data-icon="inline-start" /> {done ? "Jump to end" : "Back to live"}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         <Card>
           <CardHeader>
             <CardTitle className="text-xl">Simulated game</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-3">
+            <div ref={tickerRef}>
             <ScrollArea className="h-[46vh] pr-3">
               <ol className="grid gap-1">
                 {sim.events.slice(0, shown).map((e, i) => (
                   <li
                     key={i}
+                    data-event={i}
+                    onClick={withMap ? () => scrubTo(i + 1) : undefined}
+                    title={withMap ? "Show this moment on the map" : undefined}
                     className={cn(
                       "border-l-2 bg-muted/40 px-3 py-1.5 text-sm",
                       e.side === "blue" ? "border-blue-side" : "border-red-side",
+                      withMap && "cursor-pointer hover:bg-muted",
+                      view !== undefined && i === view - 1 && "bg-accent ring-1 ring-primary",
                     )}
                   >
                     <span className="mr-2 text-muted-foreground tabular-nums">{e.minute}'</span>
@@ -167,6 +267,7 @@ export function Result(props: {
                 ))}
               </ol>
             </ScrollArea>
+            </div>
             {done && (
               <div
                 className={cn(

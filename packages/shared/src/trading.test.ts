@@ -10,6 +10,8 @@ import {
   currentStep,
   pickChampion,
   recommendBans,
+  comfortPicks,
+  strugglesAgainst,
   scoreDraft,
   newDraft,
   scoreTeam,
@@ -155,5 +157,31 @@ describe("ban recommendations", () => {
     expect(plain.some((r) => r.champ === "c3" && r.threat > recs[0]!.threat)).toBe(false);
     // Banned/picked champions are never recommended.
     expect(recommendBans(withTeams, { ...d, taken: ["c3"] }, "blue").some((r) => r.champ === "c3")).toBe(false);
+  });
+});
+
+describe("scouting panels", () => {
+  const withTeams = new StatsIndex(
+    {
+      ...fixture,
+      teams: [{ id: "T", name: "Team T", games: 30, wins: 15 }],
+      teamChamps: [
+        { team: "T", champ: "c1", games: 10, wins: 8, vsGames: 0, vsWins: 0 },
+        { team: "T", champ: "c2", games: 4, wins: 1, vsGames: 0, vsWins: 0 },
+        { team: "T", champ: "c7", games: 0, wins: 0, vsGames: 6, vsWins: 1 },
+        { team: "T", champ: "c8", games: 0, wins: 0, vsGames: 2, vsWins: 0 },
+      ],
+    },
+    "15.1",
+  );
+  it("comfort picks: most played first, marks taken", () => {
+    const d = { ...newDraft("15.1", "blue"), taken: ["c2"] };
+    expect(comfortPicks(withTeams, d, "T").map((r) => [r.champ, r.label, r.taken])).toEqual([
+      ["c1", "8–2", false],
+      ["c2", "1–3", true],
+    ]);
+  });
+  it("struggles against: losing records with at least 3 games", () => {
+    expect(strugglesAgainst(withTeams, newDraft("15.1", "blue"), "T").map((r) => [r.champ, r.label])).toEqual([["c7", "1–5"]]);
   });
 });

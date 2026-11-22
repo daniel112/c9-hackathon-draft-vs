@@ -269,6 +269,20 @@ Not stats, but also external data: the official champion squares from Riot's [Da
 - The Vite plugin serves `/icons/…` in dev and copies the files into `dist/icons/`, so the booth never needs the internet.
 - Icons are Riot's artwork, used under Riot's policies for free fan projects. They stay in git-ignored `generated/` and are never committed.
 
+## Minimap simulation (positions.json)
+
+The result screen of a **Pro draft** shows the simulated game on a Summoner's Rift minimap. The movement comes from GRID game snapshots; the game itself is still made up from the draft.
+
+- **Build** (part of the full `npm run stats`, code: [`positions.ts`](../packages/pipeline/src/positions.ts)): streams every snapshot of every series feed. Every 20 seconds of game time it records each player's position, keyed by side, lane (from the stats build's lane inference, looked up by player id) and minute. It also records where champions die (alive → dead), and the positions of all 30 towers, inhibitors and nexuses and the objective pits (drake, Baron/Herald/Void Grubs, Atakhan). The first run reads all 744 feeds in about 90 seconds; each series is cached in `generated/cache/pos-{seriesId}.json`.
+- **Output:** `generated/positions.json` (about 240 KB, git-ignored like all GRID-derived data):
+  - `tracks`: 24 whole-game paths per side and lane (one real player's position each minute), so a simulated champion follows one coherent path, including the lane swaps common in 2025 pro play.
+  - `roles`: 24 sample positions per side, lane and minute (fallback), from about 1.45 million samples.
+  - `deaths`: sample death spots per minute (where fights happen), from about 48,000 deaths.
+  - `structures` and `objectives`: map positions.
+- **Map image:** Riot's map 11 minimap from Data Dragon, downloaded by `npm run icons` to `generated/icons/map11.png`. Coordinates are Riot map units, mapped onto the image with Data Dragon's map frame (−120 to 14,870 / 14,980).
+- **Playback** ([`minimap.ts`](../packages/shared/src/minimap.ts)): after each sim event, champions move to their track's position at that minute. The event's champions gather where it happens: a death spot for kills (the victim is shown dead), the pit for objectives (with the enemy jungler contesting), the tower or base for pushes. Destroyed structures grey out. Sim events now carry the killer, victim, objective and structures (`SimEvent.kind`, `killer`, `victim`, `structures`).
+- Solo queue drafts keep the text-only simulation (no position data).
+
 ## Team logos
 
 GRID has no team logos (team metadata and feeds only carry ids and names), so they come from Leaguepedia. The logo images **are committed** in `team-logos/` (see [its README](../team-logos/README.md) for source and attribution). Only `team-logos/SOURCES.tsv` stays local, because it lists GRID team names.

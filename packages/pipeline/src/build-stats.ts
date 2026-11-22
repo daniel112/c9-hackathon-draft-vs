@@ -15,6 +15,7 @@ import { zstdLines } from "./zstd-lines";
 import { assignLanes, type TeamSlot } from "./lanes";
 import { comparePatch, Counter, countGames, type CountGame } from "./counts";
 import { updateIcons } from "./icons";
+import { buildPositions } from "./positions";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const DATA = resolve(ROOT, process.env.STL_DATA_DIR ?? "../stl-hackathon-2026-grid-starter");
@@ -29,6 +30,8 @@ const readCsv = (rel: string): Row[] =>
   );
 
 interface ValidGame extends CountGame {
+  /** player ids per team, in the same lane order as `teams[].champs` */
+  players: string[][];
   gameId: string;
   seriesId: string;
   /** ISO start time from meta/games.csv */
@@ -66,18 +69,22 @@ function loadGames(): ValidGame[] {
   const allTeams = kept.flatMap((k) => k.teams.map((t) => t.slots));
   const lanes = assignLanes(allTeams);
   let ti = 0;
-  return kept.map(({ g, teams }) => ({
+  return kept.map(({ g, teams }) => {
+    const laneOrders = teams.map(() => lanes[ti++]!);
+    return {
     gameId: g.game_id!,
     seriesId: g.series_id!,
     startedAt: g.started_at!,
     patch: g.patch!,
     winner: g.winner_team_id!,
-    teams: teams.map((t) => {
-      const laneOf = lanes[ti++]!;
+    teams: teams.map((t, i) => {
+      const laneOf = laneOrders[i]!;
       const champs = LANES.map((l) => t.slots[laneOf.indexOf(l)]!.champ);
       return { teamId: t.teamId, side: t.side, champs };
     }),
-  }));
+    players: teams.map((t, i) => LANES.map((l) => t.slots[laneOrders[i]!.indexOf(l)]!.player)),
+    };
+  });
 }
 
 /** Each team's record with and against every champion, all patches. */
@@ -212,6 +219,24 @@ async function main() {
       `${stats.champLane.length} champ-lane, ${stats.laneMatchups.length} matchup, ${stats.synergy.length} synergy, ` +
       `${stats.draft.length} draft rows, ${stats.teams?.length} teams, ${stats.teamChamps?.length} team-champion rows`,
   );
+  if (!META_ONLY) {
+    // Minimap simulation data: role positions by minute, death spots, structures (cached per series).
+    await buildPositions({
+      games: games.map((g) => ({
+        gameId: g.gameId,
+        seriesId: g.seriesId,
+        lanes: Object.fromEntries(
+          g.teams.map((t) => [t.side, new Map(t.champs.map((c, i) => [c, LANES[i]!]))]),
+        ) as Record<Side, Map<string, (typeof LANES)[number]>>,
+        players: new Map(
+          g.teams.flatMap((t, ti) => g.players[ti]!.map((p, i) => [p, { side: t.side, lane: LANES[i]! }] as const)),
+        ),
+      })),
+      dataDir: DATA,
+      cacheDir: CACHE_DIR,
+      outFile: resolve(OUT_DIR, "positions.json"),
+    });
+  }
   await updateIcons();
 }
 

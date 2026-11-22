@@ -152,6 +152,16 @@ export async function updateIcons(log: (s: string) => void = console.log) {
     const sp = await fetchIcons({ champions, dd, dir: SPLASH_DIR, kind: "splash" });
     log(`icons: ${sp.downloaded} splash arts downloaded, ${sp.cached} already present → ${SPLASH_DIR}`);
     if (sp.failed.length) log(`  splash failed: ${sp.failed.join(", ")}`);
+    // Summoner's Rift minimap for the simulation screen.
+    const mapFile = resolve(ICON_DIR, "map11.png");
+    if (!existsSync(mapFile) || statSync(mapFile).size === 0) {
+      try {
+        writeFileSync(mapFile, await defaultFetchBytes(`https://ddragon.leagueoflegends.com/cdn/${dd.version}/img/map/map11.png`));
+        log("icons: minimap downloaded");
+      } catch (e) {
+        log(`  minimap failed: ${(e as Error).message}`);
+      }
+    }
     const lanes = await fetchLaneIcons();
     if (lanes.downloaded) log(`icons: ${lanes.downloaded} lane icons downloaded`);
     if (lanes.failed.length) log(`  lane icons failed: ${lanes.failed.join(", ")}`);

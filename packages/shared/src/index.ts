@@ -8,3 +8,4 @@ export * from "./ai";
 export * from "./sim";
 export * from "./trading";
 export * from "./recommend";
+export * from "./minimap";

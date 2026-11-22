@@ -1,0 +1,178 @@
+/**
+ * Minimap state for the simulation: where each champion stands, which structures are down and
+ * where the current play happens. Pure and deterministic (same draft + seed → same picture).
+ *
+ * Champions move between real positions pros stood at for their role and minute (GRID
+ * positions.json); the current event pulls the involved champions to where that kind of play
+ * happens (death spots, objective pits, the tower being taken).
+ */
+import type { ChampId, DraftState, Lane, MapPoint, PositionsFile, Side, SimEvent } from "./types";
+import { LANES } from "./types";
+
+export interface MapChampion {
+  champ: ChampId;
+  side: Side;
+  lane: Lane;
+  /** map units */
+  x: number;
+  y: number;
+  alive: boolean;
+  /** part of the play being shown */
+  active: boolean;
+}
+
+export interface MapPlay {
+  kind: NonNullable<SimEvent["kind"]>;
+  side: Side;
+  x: number;
+  y: number;
+}
+
+export interface MinimapFrame {
+  minute: number;
+  champions: MapChampion[];
+  /** GRID structure ids destroyed so far */
+  destroyed: Set<string>;
+  play?: MapPlay;
+}
+
+/** Small stable hash for picking samples deterministically. */
+function hash(...parts: (string | number)[]): number {
+  let h = 2166136261;
+  for (const ch of parts.join("|")) {
+    h ^= ch.charCodeAt(0);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+const OBJECTIVE_PIT: Partial<Record<NonNullable<SimEvent["kind"]>, string>> = {
+  dragon: "dragon",
+  baron: "baron",
+  herald: "riftHerald",
+  grubs: "voidGrubs",
+  atakhan: "atakhan",
+};
+
+/**
+ * Where a role stands at a minute. With tracks, each champion (salt) follows one real player's
+ * game, so movement is coherent (including lane swaps); otherwise a sample from that minute.
+ */
+export function rolePosition(pos: PositionsFile, side: Side, lane: Lane, minute: number, salt: string | number): MapPoint {
+  const tracks = pos.tracks?.[`${side}|${lane}`];
+  if (tracks?.length) {
+    const t = tracks[hash(salt, side, lane) % tracks.length]!;
+    const n = t.length / 2;
+    for (let dm = 0; dm < n; dm++)
+      for (const m of dm ? [minute - dm, minute + dm] : [Math.min(minute, n - 1)]) {
+        if (m < 0 || m >= n || t[2 * m]! < 0) continue;
+        return { x: t[2 * m]!, y: t[2 * m + 1]! };
+      }
+  }
+  for (let dm = 0; dm <= 45; dm++) {
+    for (const m of dm ? [minute - dm, minute + dm] : [minute]) {
+      const pts = pos.roles[`${side}|${lane}|${m}`];
+      if (pts && pts.length >= 2) {
+        const i = hash(salt, side, lane, m) % (pts.length / 2);
+        return { x: pts[2 * i]!, y: pts[2 * i + 1]! };
+      }
+    }
+  }
+  const nexus = pos.structures.find((s) => s.type === "nexus" && s.side === side);
+  return { x: nexus?.x ?? 7400, y: nexus?.y ?? 7400 };
+}
+
+/** Where a play happens on the map. */
+export function playLocation(pos: PositionsFile, e: SimEvent, salt: string | number): MapPoint | undefined {
+  if (!e.kind) return undefined;
+  if (e.kind === "kill") {
+    const pts = pos.deaths[String(Math.min(45, e.minute))] ?? pos.deaths["20"];
+    if (!pts?.length) return undefined;
+    const i = hash(salt, e.minute, e.victim ?? "") % (pts.length / 2);
+    return { x: pts[2 * i]!, y: pts[2 * i + 1]! };
+  }
+  const pit = OBJECTIVE_PIT[e.kind];
+  if (pit) return pos.objectives[pit];
+  // Structures: the last one in the list is where the play ends up.
+  const id = e.structures?.at(-1);
+  const s = id ? pos.structures.find((x) => x.id === id) : undefined;
+  return s ? { x: s.x, y: s.y } : undefined;
+}
+
+const jitter = (p: MapPoint, salt: string | number, r = 450): MapPoint => {
+  const a = (hash(salt, "a") % 360) * (Math.PI / 180);
+  const d = (hash(salt, "d") % 1000) / 1000;
+  return { x: p.x + Math.cos(a) * r * d, y: p.y + Math.sin(a) * r * d };
+};
+
+/**
+ * The minimap after `shown` events of the sim have played (0 = game start).
+ * The newest shown event is "the play": its champions gather where it happens.
+ */
+export function minimapFrame(pos: PositionsFile, d: DraftState, events: SimEvent[], shown: number, seed: number): MinimapFrame {
+  const done = events.slice(0, shown);
+  const current = done.at(-1);
+  const minute = current?.minute ?? 0;
+  const destroyed = new Set(done.flatMap((e) => e.structures ?? []));
+
+  const champions: MapChampion[] = [];
+  for (const side of ["blue", "red"] as Side[])
+    for (const lane of LANES) {
+      const champ = d.teams[side].picks[lane];
+      if (!champ) continue;
+      const p = rolePosition(pos, side, lane, minute, `${seed}|${champ}`);
+      champions.push({ champ, side, lane, x: p.x, y: p.y, alive: true, active: false });
+    }
+
+  const at = current ? playLocation(pos, current, seed) : undefined;
+  if (!current || !at || !current.kind) return { minute, champions, destroyed };
+  const play: MapPlay = { kind: current.kind, side: current.side, x: at.x, y: at.y };
+  const move = (c: MapChampion, i: number, r?: number) => {
+    const p = jitter(at, `${seed}|${shown}|${c.champ}|${i}`, r);
+    c.x = p.x;
+    c.y = p.y;
+    c.active = true;
+  };
+  const enemy: Side = current.side === "blue" ? "red" : "blue";
+  const team = (s: Side) => champions.filter((c) => c.side === s);
+
+  if (current.kind === "kill") {
+    // Killer, victim and a teammate or two from each side skirmish at the death spot.
+    const killer = champions.find((c) => c.champ === current.killer && c.side === current.side);
+    const victim = champions.find((c) => c.champ === current.victim && c.side === enemy);
+    const extra = (s: Side, not?: MapChampion) =>
+      team(s)
+        .filter((c) => c !== not)
+        .sort((a, b) => hash(seed, shown, a.champ) - hash(seed, shown, b.champ))
+        .slice(0, 1 + (hash(seed, shown, s) % 2));
+    [killer, ...extra(current.side, killer)].forEach((c, i) => c && move(c, i));
+    [victim, ...extra(enemy, victim)].forEach((c, i) => c && move(c, i + 5));
+    if (victim) {
+      victim.alive = false;
+      victim.x = at.x;
+      victim.y = at.y;
+    }
+  } else if (current.kind === "inhibitor" || current.kind === "nexus") {
+    team(current.side).forEach((c, i) => move(c, i, 900));
+  } else {
+    // Objectives and towers: the securing team's jungler plus two more, and the enemy jungler contesting.
+    const jg = (s: Side) => champions.find((c) => c.side === s && c.lane === "jungle");
+    const helpers = team(current.side)
+      .filter((c) => c.lane !== "jungle")
+      .sort((a, b) => hash(seed, shown, a.champ) - hash(seed, shown, b.champ))
+      .slice(0, 2);
+    [jg(current.side), ...helpers].forEach((c, i) => c && move(c, i, 600));
+    const contest = jg(enemy);
+    if (contest && current.kind !== "tower") move(contest, 9, 1100);
+  }
+  return { minute, champions, destroyed, play };
+}
+
+/** Map units → 0..1 minimap fractions (y flipped: Riot y grows upward). */
+export function toMinimap(pos: PositionsFile, p: MapPoint): { left: number; top: number } {
+  const { min, max } = pos.map;
+  return {
+    left: Math.min(1, Math.max(0, (p.x - min.x) / (max.x - min.x))),
+    top: Math.min(1, Math.max(0, 1 - (p.y - min.y) / (max.y - min.y))),
+  };
+}

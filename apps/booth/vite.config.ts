@@ -9,6 +9,8 @@ const STATS = fileURLToPath(new URL("../../generated/stats.json", import.meta.ur
 /** Solo queue stats (optional): generated/stats-soloq-{platform}.json, NA by default. */
 const SOLOQ_PLATFORM = process.env.SOLOQ_PLATFORM ?? "na1";
 const SOLOQ = fileURLToPath(new URL(`../../generated/stats-soloq-${SOLOQ_PLATFORM}.json`, import.meta.url));
+/** Minimap simulation data (GRID-derived, git-ignored; optional). */
+const POSITIONS = fileURLToPath(new URL("../../generated/positions.json", import.meta.url));
 const ICONS = fileURLToPath(new URL("../../generated/icons/", import.meta.url));
 const MISSING = "generated/stats.json not found. Run `npm run stats` from the repo root first.";
 /** Champion ids are GRID UUIDs or riot-{key}; nothing else is served. */
@@ -32,6 +34,15 @@ function statsJson(): Plugin {
         }
         res.setHeader("Content-Type", "application/json");
         res.end(readFileSync(STATS));
+      });
+      server.middlewares.use("/positions.json", (_req, res) => {
+        if (!existsSync(POSITIONS)) {
+          res.statusCode = 404;
+          res.end("No positions.json. Run `npm run stats` (full build) first.");
+          return;
+        }
+        res.setHeader("Content-Type", "application/json");
+        res.end(readFileSync(POSITIONS));
       });
       server.middlewares.use("/stats-soloq.json", (_req, res) => {
         if (!existsSync(SOLOQ)) {
@@ -82,6 +93,8 @@ function statsJson(): Plugin {
     generateBundle() {
       if (!existsSync(STATS)) this.error(MISSING);
       this.emitFile({ type: "asset", fileName: "stats.json", source: readFileSync(STATS) });
+      if (existsSync(POSITIONS)) this.emitFile({ type: "asset", fileName: "positions.json", source: readFileSync(POSITIONS) });
+      else this.warn("No generated/positions.json; the result screen will show the text simulation only.");
       if (existsSync(SOLOQ)) this.emitFile({ type: "asset", fileName: "stats-soloq.json", source: readFileSync(SOLOQ) });
       else this.warn(`No solo queue stats at ${SOLOQ}; the Solo queue option will be unavailable.`);
       const icons = existsSync(ICONS) ? readdirSync(ICONS).filter((f) => ICON_NAME.test(f)) : [];

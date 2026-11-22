@@ -145,10 +145,20 @@ export interface DraftResult {
   blueWinChance: number;
 }
 
+export type SimEventKind = "kill" | "grubs" | "dragon" | "herald" | "atakhan" | "baron" | "tower" | "inhibitor" | "nexus";
+
 export interface SimEvent {
   minute: number;
+  /** side that made the play */
   side: Side;
   text: string;
+  /** what happened, for the minimap */
+  kind?: SimEventKind;
+  /** kill: champion ids */
+  killer?: ChampId;
+  victim?: ChampId;
+  /** GRID structure ids destroyed by this event (e.g. "red-turret-top-1", "red-inhibitor-mid") */
+  structures?: string[];
 }
 
 export interface SimResult {
@@ -157,4 +167,51 @@ export interface SimResult {
   durationMin: number;
   events: SimEvent[];
   kills: Record<Side, number>;
+}
+
+// ---------- positions.json (minimap simulation; GRID only) ----------
+
+export interface MapPoint {
+  x: number;
+  y: number;
+}
+
+export type StructureType = "tower" | "inhibitor" | "nexus";
+
+export interface MapStructure {
+  /** GRID structure id, e.g. "blue-turret-top-1" (1 = outer), "red-inhibitor-mid", "blue-nexus" */
+  id: string;
+  type: StructureType;
+  side: Side;
+  /** top / mid / bot, or "base" for the two nexus turrets and the nexus */
+  lane: "top" | "mid" | "bot" | "base";
+  /** tower tier: 1 outer, 2 inner, 3 inhibitor turret; 0 for others */
+  tier: number;
+  x: number;
+  y: number;
+}
+
+/**
+ * Where things are on Summoner's Rift, learned from GRID game snapshots. Coordinates are Riot
+ * map units; `map` is the frame of the minimap image. Built by the pipeline, read by the app.
+ */
+export interface PositionsFile {
+  version: 1;
+  generatedAt: string;
+  /** games sampled */
+  games: number;
+  /** minimap image frame in map units (Riot map 11) */
+  map: { min: MapPoint; max: MapPoint };
+  structures: MapStructure[];
+  /** objective pits: dragon, baron, riftHerald, voidGrubs, atakhan */
+  objectives: Record<string, MapPoint>;
+  /** `${side}|${lane}|${minute}` → flat [x0, y0, x1, y1, …] sample positions of that role at that minute */
+  roles: Record<string, number[]>;
+  /** minute → flat sample positions where champions died */
+  deaths: Record<string, number[]>;
+  /**
+   * Whole games of one player: `${side}|${lane}` → tracks, each a flat [x0, y0, x1, y1, …] by
+   * minute (-1, -1 where there's no sample). Following one track keeps movement coherent.
+   */
+  tracks?: Record<string, number[][]>;
 }

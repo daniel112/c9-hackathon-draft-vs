@@ -4,22 +4,39 @@ How a Draft VS game runs, and how it follows the pro (tournament) draft.
 
 ## 0. Start screen
 
-- **Opponent:** AI (Easy, Normal, Hard) or a friend on the same screen.
-- **Draft data:**
-  - **Pro draft** uses pro matches from LCK, LEC, LTA and LCS (GRID data): the pro meta, comfort and flex picks.
-  - **Solo queue draft** uses Ranked Solo/Duo games played by Diamond+ players (Riot API): what wins in high-elo ranked. It's only selectable when solo queue stats have been built on the machine (`npm run crawl-soloq`, then `npm run stats-soloq`); the card shows how many games and which dates.
-  - Win rates, matchups, the role filter and the AI all use the chosen data. Each has its own leaderboard, because the scores come from different games.
-- **Your team (Pro draft only):** you play as a pro team, **Cloud9 by default** (any team with at least 30 games can be chosen), against a **random pro team** picked each game. In vs AI, the AI is that team; in vs Friend, Player 2 is.
-  - Scores use each team's own record (all patches). A champion your team wins with scores higher than its general win rate (pulled toward the general rate, so 2–0 counts less than 18–6).
-  - **Team history** is a score line: how your team has done against the champions the other team picked.
-  - Champion cards show ★ and your team's record with that champion; the tooltip adds its record against it. **Team pool** filters the list to champions your team has played.
-  - The AI plays its team's comfort picks and bans yours.
-- **Side:** Random (default), Blue (first pick) or Red (last pick, counter-pick). In vs Friend it's Player 1's side.
-- The patch is picked at random from patches with at least 30 games in the chosen data.
+A split screen: splash art, the logo and a big **PLAY** button on the left (on small screens the art becomes a band at the top and PLAY is pinned to the bottom), and four short setup steps on the right. Longer explanations sit behind ⓘ icons. A ticker along the bottom scrolls today's top drafts for the selected mode, with a link to the full leaderboard. Press Enter anywhere to play.
+
+1. **Name** (two names in vs Friend).
+2. **Opponent:** AI Easy, Normal or Hard, or a Friend on the same screen.
+3. **Mode:**
+   - **Pro** uses pro matches from LCK, LEC, LTA and LCS (GRID data): the pro meta, comfort and flex picks.
+   - **Solo queue** uses Ranked Solo/Duo games played by Diamond+ players (Riot API): what wins in high-elo ranked. It's only selectable when solo queue stats have been built on the machine (`npm run crawl-soloq`, then `npm run stats-soloq`).
+   - Win rates, matchups, the role filter and the AI all use the chosen data. Each has its own leaderboard, because the scores come from different games.
+4. **Team and side:**
+   - **Team (Pro only):** you play as a pro team, **Cloud9 by default** (any team with at least 30 games can be chosen), against a **random pro team** picked each game (shown as "?" until you press PLAY). In vs AI, the AI is that team; in vs Friend, Player 2 is.
+     - Scores use each team's own record (all patches). A champion your team wins with scores higher than its general win rate (pulled toward the general rate, so 2–0 counts less than 18–6).
+     - **Team history** is a score line: how your team has done against the champions the other team picked.
+     - Champion cards show ★ and your team's record with that champion; the tooltip adds its record against it. **Team pool** filters the list to champions your team has played.
+     - The AI plays its team's comfort picks and bans yours.
+   - **Side:** ? (random, default), Blue (first pick) or Red (last pick, counter-pick). In vs Friend it's Player 1's side.
+
+The patch is picked at random from patches with at least 30 games in the chosen data.
 
 ## 1. Draft (bans and picks)
 
 Pro draft order, 20 steps, 30 seconds per human turn.
+
+**Layout (broadcast style).** Team bars across the top (logo and name; blue left, red right). The champion pool is in the middle, with a scouting panel on each side. Bans sit in a row above the pick strip, split **3 · 2** per team (ban phase 1 and ban phase 2; red mirrored). The bottom strip holds five portrait pick cards per team around a centre block with the phase, both draft scores and the countdown (an arrow points at the team on the clock). A timer bar along the top of the strip drains toward the centre on the acting team's half.
+
+**Scouting panels** are read from the point of view of whoever is drafting:
+
+| Phase | Your panel | Opponent's panel |
+|---|---|---|
+| Bans | Your comfort picks (to protect), live score | Their comfort picks (to ban) |
+| Picks | Best partners for your picks, live score | Struggles against, answers to their picks |
+| Trading | Live score | Live score |
+
+Comfort picks are the team's most-played champions with its record; "struggles against" are champions the team has a losing record against (3+ games); best partners use duo win rates with your picks; answers use lane matchups against each enemy pick in its usual role. In solo queue (no teams), comfort picks become "Most banned" and struggles become "Strongest now". Click any row to hover that champion. Panels show on wide screens (1280 px and up).
 
 **Hover, then lock in.** Clicking a champion only hovers it: it previews, pulsing, in your current pick banner or ban slot. A **Confirm pick** (or red **Confirm ban**) button appears on the hovered champion's card; press it, press Enter, or double-click the card to confirm. Clicking a suggested ban hovers it and scrolls its card into view. You can hover something else until you lock in. If the timer runs out, the hovered champion is locked in; if nothing is hovered, a sensible random champion is chosen.
 
@@ -64,5 +81,9 @@ In Draft VS:
 ## 3. Result
 
 The final lanes are scored ([how scoring works](data.md#draft-score-and-win-chance)), a short game is simulated, and human players' scores go on the leaderboard.
+
+In a **Pro draft**, the simulated game plays on a Summoner's Rift minimap: champions move like real pro players in their role did at that minute, gather for each fight or objective, and towers grey out as they fall. A clock and kill score sit in the corners, and the play-by-play runs alongside and follows the newest event (scroll up to read back; it stops following until you scroll back down).
+
+**Scrub the timeline.** Drag the slider under the map (or use the arrow keys, Home/End) to go back to any earlier play and see where everyone was; clicking an event in the play-by-play jumps there too and highlights it. "Back to live" (or "Jump to end" once the game is over) returns to the latest play. See [Minimap simulation](data.md#minimap-simulation-positionsjson).
 
 Code: draft order in [`draft.ts`](../packages/shared/src/draft.ts), provisional lanes in [`lanes.ts`](../packages/shared/src/lanes.ts), trading rules and AI trades in [`trading.ts`](../packages/shared/src/trading.ts), UI in [`Draft.tsx`](../apps/booth/src/screens/Draft.tsx).
