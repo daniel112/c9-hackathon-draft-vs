@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeftRight, Ban, Check, Search, Star, UserRound, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ArrowLeftRight, Ban, Check, ChevronLeft, ChevronRight, Info, Search, Star, UserRound, X } from "lucide-react";
 import {
   DRAFT_ORDER,
   LANES,
@@ -14,6 +14,12 @@ import {
   openLanes,
   pickChampion,
   recommendBans,
+  answersTo,
+  bestPartners,
+  comfortPicks,
+  mostBanned,
+  strongestNow,
+  strugglesAgainst,
   scoreDraft,
   swapLanes,
   tradesOpen,
@@ -22,6 +28,8 @@ import {
   type Lane,
   type Side,
   type StatsIndex,
+  type ScoreBreakdown,
+  type ScoutRow,
   type TradeMove,
 } from "@draft-vs/shared";
 import { Badge } from "@/components/ui/badge";
@@ -247,88 +255,51 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
     );
   };
 
+  const stepIdx = draft.step;
+  const phaseLabel = trade
+    ? "Trading"
+    : !step
+      ? "Draft complete"
+      : stepIdx < 6
+        ? "Ban phase 1"
+        : stepIdx < 12
+          ? "Pick phase 1"
+          : stepIdx < 16
+            ? "Ban phase 2"
+            : "Pick phase 2";
+  const panelProps = {
+    draft,
+    idx,
+    live,
+    trade: !!trade,
+    step,
+    viewer: actingSide,
+    teamIds: session.teamIds,
+    names: session.nicknames,
+    onChampion: (c: ChampId) => humanTurn && !draft.taken.includes(c) && setHovered(c),
+  };
+
   return (
     <div className="grid gap-3">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-2">
-          <Badge variant="outline" className="h-7 px-3 text-sm">
-            {session.source === "soloq" ? "Solo queue" : "Pro"}
-          </Badge>
-          <Badge variant="outline" className="h-7 px-3 text-sm">
-            Patch {session.patch}
-          </Badge>
-        </div>
+      <TopBars
+        idx={idx}
+        names={session.nicknames}
+        subtitles={{ blue: subtitleFor("blue"), red: subtitleFor("red") }}
+        teams={{ blue: teamFor("blue"), red: teamFor("red") }}
+        center={
+          <div className="grid justify-items-center gap-1 text-xs text-muted-foreground">
+            <span>
+              {session.source === "soloq" ? "Solo queue" : "Pro"} · Patch {session.patch}
+            </span>
+            <Button variant="ghost" size="sm" className="h-7" onClick={props.onQuit}>
+              <X data-icon="inline-start" /> Quit
+            </Button>
+          </div>
+        }
+      />
 
-        <div
-          className={cn(
-            "min-w-[min(420px,100%)] rounded-lg border bg-card px-4 py-2",
-            step?.side === "blue" && "border-blue-side/60",
-            step?.side === "red" && "border-red-side/60",
-            trade && "border-primary/70 animate-in fade-in slide-in-from-top-2 duration-500",
-          )}
-          aria-live="polite"
-        >
-          {trade ? (
-            <div className="grid gap-1.5">
-              <div className="flex items-center justify-between gap-4 text-lg">
-                <span className="flex items-center gap-2">
-                  <ArrowLeftRight className="size-4 text-primary" />
-                  <span className="font-semibold">Trading phase</span>
-                  <span className="text-sm text-muted-foreground">
-                    {canTrade ? `trades close in ${trade.secondsLeft - TRADE_LOCK_SECONDS}s` : "trades locked · runes & spells"}
-                  </span>
-                </span>
-                <span className={cn("font-bold tabular-nums", canTrade ? "text-primary" : "text-muted-foreground")}>
-                  {trade.secondsLeft}s
-                </span>
-              </div>
-              <Progress value={(trade.secondsLeft / TRADE_PHASE_SECONDS) * 100} className="h-1" />
-            </div>
-          ) : step ? (
-            <div className="grid gap-1.5">
-              <div className="flex items-center justify-between gap-4 text-lg">
-                <span>
-                  <b className={sideText(step.side)}>{session.nicknames[step.side]}</b>{" "}
-                  <span className="font-semibold">{step.type === "ban" ? "BAN" : "PICK"}</span>
-                  <span className="ml-2 text-sm text-muted-foreground">
-                    step {draft.step + 1}/{DRAFT_ORDER.length}
-                  </span>
-                </span>
-                {isAiTurn ? (
-                  <span className="text-sm text-muted-foreground">thinking…</span>
-                ) : (
-                  <span className={cn("font-bold tabular-nums", timeLeft <= 5 ? "text-bad" : "text-primary")}>{timeLeft}s</span>
-                )}
-              </div>
-              {!isAiTurn && <Progress value={(timeLeft / TURN_SECONDS) * 100} className="h-1" />}
-            </div>
-          ) : (
-            <span className="text-lg font-semibold">Draft complete!</span>
-          )}
-        </div>
-
-        <Button variant="ghost" onClick={props.onQuit}>
-          <X data-icon="inline-start" /> Quit
-        </Button>
-      </header>
-
-      <div className="grid gap-3 lg:grid-cols-[minmax(250px,22%)_1fr_minmax(250px,22%)]">
-        <TeamPanel
-          side="blue"
-          draft={draft}
-          idx={idx}
-          name={session.nicknames.blue}
-          subtitle={subtitleFor("blue")}
-          team={teamFor("blue")}
-          score={live.blue.total}
-          showLanes={!!trade}
-          pickingIndex={step?.type === "pick" && step.side === "blue" ? draft.teams.blue.order.length : undefined}
-          banningIndex={step?.type === "ban" && step.side === "blue" ? draft.teams.blue.bans.length : undefined}
-          hover={humanTurn && step?.side === "blue" ? hovered : undefined}
-          tradable={canTrade && humans.includes("blue") && !trade?.ready.blue}
-          selected={trade?.selected?.side === "blue" ? trade.selected.lane : undefined}
-          onSlot={(l) => onSlot("blue", l)}
-        />
+      <div className="grid gap-3 xl:grid-cols-[260px_minmax(0,1fr)_260px]">
+        <ScoutPanel side="blue" {...panelProps} />
 
         {trade ? (
           <TradingCard
@@ -391,8 +362,14 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                   </ToggleGroupItem>
                 ))}
               </ToggleGroup>
-            </div>
-            <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span role="img" aria-label="Legend" tabIndex={0} className="grid size-10 place-items-center rounded-md border text-muted-foreground hover:text-foreground">
+                    <Info className="size-4" />
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" className="max-w-80">
+                <div className="grid gap-1 text-left">
               <span>
                 <b className="text-foreground">Win</b> how often teams with this champion won
               </span>
@@ -415,7 +392,11 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                 </span>
               )}
               <span className="text-muted-foreground/70">Recent {gamesWord}, patch {session.patch} and the 4 before</span>
-            </p>
+                </div>
+                </TooltipContent>
+              </Tooltip>
+            </div>
+
             {banning && suggestedBans.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 rounded-lg border border-bad/40 bg-bad/5 px-3 py-2">
                 <span className="text-xs font-semibold text-bad uppercase">Suggested bans</span>
@@ -439,7 +420,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                 ))}
               </div>
             )}
-            <ScrollArea className="h-[66vh] pr-3">
+            <ScrollArea className="h-[clamp(200px,calc(100dvh-36rem),640px)] pr-3">
               <div className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-2">
                 {visible.length === 0 && (
                   <p className="col-span-full py-8 text-center text-sm text-muted-foreground">No champions match these filters.</p>
@@ -549,189 +530,453 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
         </Card>
         )}
 
-        <TeamPanel
-          side="red"
+        <ScoutPanel side="red" {...panelProps} />
+      </div>
+
+      <section aria-label="Draft board" className="grid gap-2">
+        <BanRow
           draft={draft}
           idx={idx}
-          name={session.nicknames.red}
-          subtitle={subtitleFor("red")}
-          team={teamFor("red")}
-          score={live.red.total}
-          showLanes={!!trade}
-          pickingIndex={step?.type === "pick" && step.side === "red" ? draft.teams.red.order.length : undefined}
-          banningIndex={step?.type === "ban" && step.side === "red" ? draft.teams.red.bans.length : undefined}
-          hover={humanTurn && step?.side === "red" ? hovered : undefined}
-          tradable={canTrade && humans.includes("red") && !trade?.ready.red}
-          selected={trade?.selected?.side === "red" ? trade.selected.lane : undefined}
-          onSlot={(l) => onSlot("red", l)}
+          banningSide={step?.type === "ban" ? step.side : undefined}
+          hover={humanTurn && step?.type === "ban" ? hovered : undefined}
         />
+        <PickStrip
+          draft={draft}
+          idx={idx}
+          showLanes={!!trade}
+          pickingSide={step?.type === "pick" ? step.side : undefined}
+          hover={humanTurn && step?.type === "pick" ? hovered : undefined}
+          tradable={{ blue: canTrade && humans.includes("blue") && !trade?.ready.blue, red: canTrade && humans.includes("red") && !trade?.ready.red }}
+          selected={trade?.selected}
+          onSlot={onSlot}
+          scores={{ blue: live.blue.total, red: live.red.total }}
+          phase={phaseLabel}
+          timer={
+            trade
+              ? { left: trade.secondsLeft, total: TRADE_PHASE_SECONDS, side: undefined, note: canTrade ? `trades close in ${trade.secondsLeft - TRADE_LOCK_SECONDS}s` : "runes and spells" }
+              : step
+                ? { left: isAiTurn ? TURN_SECONDS : timeLeft, total: TURN_SECONDS, side: step.side, note: isAiTurn ? "thinking…" : `${session.nicknames[step.side]} ${step.type}s`, thinking: isAiTurn }
+                : undefined
+          }
+        />
+      </section>
+    </div>
+  );
+}
+
+// ---------- broadcast layout pieces ----------
+
+const mirror = <T,>(xs: T[], side: Side) => (side === "red" ? [...xs].reverse() : xs);
+
+/** Team bars across the top: blue on the left, red on the right, mirrored. */
+function TopBars(props: {
+  idx: StatsIndex;
+  names: Record<Side, string>;
+  subtitles: Record<Side, string | undefined>;
+  teams: Record<Side, { id: string; name: string } | undefined>;
+  center: ReactNode;
+}) {
+  const bar = (side: Side) => {
+    const blue = side === "blue";
+    const team = props.teams[side];
+    return (
+      <div
+        className={cn(
+          "flex min-w-0 items-center gap-3 px-4 py-2.5",
+          blue
+            ? "bg-linear-to-r from-blue-side/35 to-blue-side/5 [clip-path:polygon(0_0,100%_0,94%_100%,0_100%)]"
+            : "flex-row-reverse bg-linear-to-l from-red-side/35 to-red-side/5 text-right [clip-path:polygon(6%_0,100%_0,100%_100%,0_100%)]",
+        )}
+      >
+        <span
+          className={cn(
+            "grid size-11 shrink-0 rotate-45 place-items-center rounded-md border-2",
+            blue ? "border-blue-side bg-blue-side/20" : "border-red-side bg-red-side/20",
+          )}
+        >
+          <span className="-rotate-45">
+            {team ? (
+              <TeamLogo id={team.id} name={team.name} className="size-7" />
+            ) : (
+              <span className={cn("text-sm font-black", sideText(side))}>{blue ? "B" : "R"}</span>
+            )}
+          </span>
+        </span>
+        <div className="min-w-0">
+          <div className="truncate font-heading text-2xl font-black tracking-wide uppercase">{team?.name ?? props.names[side]}</div>
+          <div className={cn("truncate text-xs", sideText(side))}>
+            {team ? `${props.names[side]}${props.subtitles[side]?.startsWith("AI") ? ` · ${props.subtitles[side]}` : ""}` : props.subtitles[side] ?? (blue ? "Blue side" : "Red side")}
+          </div>
+        </div>
+      </div>
+    );
+  };
+  return (
+    <header className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 overflow-hidden rounded-xl border bg-card">
+      {bar("blue")}
+      {props.center}
+      {bar("red")}
+    </header>
+  );
+}
+
+/** Bans above the pick strip: 3 · gap · 2 per side (ban phase 1, ban phase 2), red mirrored. */
+function BanRow(props: { draft: DraftState; idx: StatsIndex; banningSide?: Side; hover?: ChampId }) {
+  const group = (side: Side) => {
+    const t = props.draft.teams[side];
+    const slot = (i: number) => {
+      const b = t.bans[i];
+      const banning = props.banningSide === side && t.bans.length === i;
+      const preview = banning ? props.hover : undefined;
+      return (
+        <div
+          key={i}
+          title={b ? `Banned: ${props.idx.name(b)}` : preview ? `Banning: ${props.idx.name(preview)}` : `Ban ${i + 1}`}
+          className={cn(
+            "relative grid size-11 place-items-center overflow-hidden rounded-md border border-border/60 bg-muted/30 xl:size-12",
+            banning && "animate-pulse border-2 border-bad",
+          )}
+        >
+          {preview ? (
+            <ChampionIcon id={preview} name={props.idx.name(preview)} className="size-full rounded-none ring-0" />
+          ) : b ? (
+            <>
+              <ChampionIcon id={b} name={props.idx.name(b)} className="size-full rounded-none opacity-60 ring-0 grayscale" />
+              <span className="pointer-events-none absolute inset-0 grid place-items-center">
+                <span className="h-0.5 w-[130%] -rotate-45 bg-bad" />
+              </span>
+            </>
+          ) : (
+            <Ban aria-hidden className="size-4 text-muted-foreground/30" />
+          )}
+        </div>
+      );
+    };
+    // Blue reads outward-in: Bans [1][2][3] · [4][5]. Red mirrors it: [5][4] · [3][2][1] Bans.
+    const label = (
+      <span key="label" className="px-1 text-[0.65rem] font-semibold tracking-wider text-muted-foreground uppercase">
+        Bans
+      </span>
+    );
+    const gap = <span key="gap" className="w-4" aria-hidden />;
+    const items =
+      side === "blue"
+        ? [label, ...[0, 1, 2].map(slot), gap, ...[3, 4].map(slot)]
+        : [...[4, 3].map(slot), gap, ...[2, 1, 0].map(slot), label];
+    return (
+      <div className="flex items-center gap-1.5" aria-label={`${side} bans`}>
+        {items}
+      </div>
+    );
+  };
+  return (
+    <div className="flex items-end justify-between gap-4 px-1">
+      {group("blue")}
+      {group("red")}
+    </div>
+  );
+}
+
+/** The bottom strip: five portrait pick cards per team around a centre block, with the timer bar on top. */
+function PickStrip(props: {
+  draft: DraftState;
+  idx: StatsIndex;
+  showLanes: boolean;
+  pickingSide?: Side;
+  hover?: ChampId;
+  tradable: Record<Side, boolean>;
+  selected?: { side: Side; lane: Lane };
+  onSlot: (side: Side, l: Lane) => void;
+  scores: Record<Side, number>;
+  phase: string;
+  timer?: { left: number; total: number; side?: Side; note: string; thinking?: boolean };
+}) {
+  const { timer } = props;
+  const frac = timer ? Math.max(0, Math.min(1, timer.left / timer.total)) : 0;
+  const half = (side: Side) => {
+    const active = !!timer && (timer.side === side || timer.side === undefined);
+    return (
+      <div className="relative h-1.5 overflow-hidden bg-border/60">
+        {active && (
+          <div
+            className={cn(
+              "absolute inset-y-0 transition-[width] duration-1000 ease-linear",
+              side === "blue" ? "right-0 bg-blue-side" : "left-0 bg-red-side",
+              timer?.thinking && "animate-pulse",
+              timer?.side === undefined && "bg-primary",
+            )}
+            style={{ width: `${frac * 100}%` }}
+          />
+        )}
+      </div>
+    );
+  };
+
+  const cards = (side: Side) => {
+    const t = props.draft.teams[side];
+    const slots = props.showLanes
+      ? LANES.map((lane) => ({ key: lane, lane: lane as Lane | undefined, champ: t.picks[lane], picking: false }))
+      : [0, 1, 2, 3, 4].map((i) => ({
+          key: String(i),
+          lane: undefined as Lane | undefined,
+          champ: t.order[i],
+          picking: props.pickingSide === side && t.order.length === i,
+        }));
+    return mirror(slots, side).map((slot) => {
+      const preview = slot.picking ? props.hover : undefined;
+      const c = slot.champ ?? preview;
+      const lane = slot.lane;
+      const offRole = !!slot.champ && !!lane && props.idx.roleGames(slot.champ, lane) < OFF_ROLE_GAMES;
+      const selected = !!lane && props.selected?.side === side && props.selected.lane === lane;
+      const clickable = props.tradable[side] && !!slot.champ && !!lane;
+      const inner = (
+        <>
+          {c ? (
+            <>
+              <ChampionSplash id={c} name={props.idx.name(c)} className={preview ? "opacity-70" : undefined} />
+              <span
+                aria-hidden
+                className={cn("absolute inset-0 bg-linear-to-t to-transparent to-50%", side === "blue" ? "from-blue-side/40" : "from-red-side/40")}
+              />
+              <span className="sr-only">{props.idx.name(c)}</span>
+            </>
+          ) : (
+            <UserRound aria-hidden className="absolute top-1/2 left-1/2 size-14 -translate-x-1/2 -translate-y-1/2 text-muted-foreground/15" />
+          )}
+          {lane && (
+            <span className="absolute top-1.5 left-1/2 grid size-8 -translate-x-1/2 place-items-center rounded-md bg-black/70 backdrop-blur-sm">
+              <LaneIcon lane={lane} className="size-5" />
+            </span>
+          )}
+          {offRole && (
+            <span className="absolute inset-x-1 bottom-1.5 rounded bg-black/75 py-0.5 text-center text-[0.6rem] font-semibold text-bad uppercase">
+              off-role
+            </span>
+          )}
+          {slot.picking && (
+            <span
+              className={cn(
+                "absolute inset-x-1 bottom-2 rounded bg-black/70 py-0.5 text-center text-xs font-semibold tracking-wider uppercase",
+                sideText(side),
+              )}
+            >
+              Selecting…
+            </span>
+          )}
+        </>
+      );
+      const cls = cn(
+        "relative h-[clamp(140px,21vh,250px)] min-w-0 overflow-hidden border-x border-black/40 bg-muted/30 text-left",
+        slot.picking && (side === "blue" ? "animate-pulse ring-2 ring-blue-side ring-inset" : "animate-pulse ring-2 ring-red-side ring-inset"),
+        clickable && "cursor-pointer transition hover:brightness-125 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+        selected && "ring-4 ring-primary ring-inset",
+      );
+      return clickable ? (
+        <button key={slot.key} title={c ? props.idx.name(c) : undefined} aria-pressed={selected} onClick={() => props.onSlot(side, lane!)} className={cls}>
+          {inner}
+        </button>
+      ) : (
+        <div key={slot.key} title={c ? props.idx.name(c) : undefined} className={cls}>
+          {inner}
+        </div>
+      );
+    });
+  };
+
+  const Caret = timer?.side === "red" ? ChevronRight : ChevronLeft;
+  return (
+    <div className="overflow-hidden rounded-xl border bg-card">
+      <div className="grid grid-cols-[minmax(0,1fr)_clamp(130px,12vw,190px)_minmax(0,1fr)]">
+        {half("blue")}
+        <div className="h-1.5 bg-border/60" />
+        {half("red")}
+      </div>
+      <div className="grid grid-cols-[minmax(0,1fr)_clamp(130px,12vw,190px)_minmax(0,1fr)]">
+        <div className="grid grid-cols-5">{cards("blue")}</div>
+        <div className="grid place-items-center border-x bg-background/80 px-2 py-3 text-center" aria-live="polite">
+          <div className="grid gap-1">
+            <div className="text-[0.65rem] font-semibold tracking-[0.2em] text-muted-foreground uppercase">{props.phase}</div>
+            <div className="flex items-baseline justify-center gap-2 font-heading text-2xl font-black tabular-nums xl:text-3xl">
+              <span className="text-blue-side">{props.scores.blue.toFixed(1)}</span>
+              <span className="text-sm text-muted-foreground">vs</span>
+              <span className="text-red-side">{props.scores.red.toFixed(1)}</span>
+            </div>
+            <div className="text-[0.6rem] tracking-widest text-muted-foreground uppercase">draft score</div>
+            {timer && (
+              <div className="mt-1 grid justify-items-center gap-0.5">
+                <div className="flex items-center gap-1 text-2xl font-bold tabular-nums">
+                  {timer.side && <Caret className={cn("size-5", sideText(timer.side))} />}
+                  <span className={cn(timer.left <= 5 && !timer.thinking && "text-bad")}>
+                    {timer.thinking ? "…" : `0:${String(Math.max(0, timer.left)).padStart(2, "0")}`}
+                  </span>
+                </div>
+                <div className="max-w-full truncate text-[0.65rem] text-muted-foreground">{timer.note}</div>
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="grid grid-cols-5">{cards("red")}</div>
       </div>
     </div>
   );
 }
 
-function TeamPanel(props: {
+function ScoutList(props: {
+  title: string;
+  hint?: string;
+  rows: ScoutRow[];
+  idx: StatsIndex;
+  empty: string;
+  onChampion: (c: ChampId) => void;
+}) {
+  return (
+    <section className="grid gap-1.5">
+      <h3 className="text-[0.65rem] font-semibold tracking-wider text-muted-foreground uppercase">
+        {props.title}
+        {props.hint && <span className="ml-1 font-normal normal-case">· {props.hint}</span>}
+      </h3>
+      {props.rows.length === 0 ? (
+        <p className="text-xs text-muted-foreground">{props.empty}</p>
+      ) : (
+        <ul className="grid gap-1">
+          {props.rows.map((r) => (
+            <li key={r.champ}>
+              <button
+                onClick={() => props.onChampion(r.champ)}
+                disabled={r.taken}
+                className="flex w-full items-center gap-2 rounded-md px-1 py-0.5 text-left text-sm enabled:hover:bg-accent disabled:opacity-45"
+              >
+                <ChampionIcon id={r.champ} name={props.idx.name(r.champ)} className={cn("size-7", r.taken && "grayscale")} />
+                <span className={cn("min-w-0 flex-1 truncate", r.taken && "line-through")}>{props.idx.name(r.champ)}</span>
+                <span
+                  className={cn(
+                    "font-semibold tabular-nums",
+                    r.taken ? "text-muted-foreground" : r.tone === "good" ? "text-good" : r.tone === "bad" ? "text-bad" : "text-foreground",
+                  )}
+                >
+                  {r.taken ? "gone" : r.label}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+const SCORE_PARTS: { key: keyof ScoreBreakdown; label: string }[] = [
+  { key: "champStrength", label: "Strength" },
+  { key: "laneMatchups", label: "Matchups" },
+  { key: "synergy", label: "Synergy" },
+  { key: "side", label: "Side" },
+  { key: "teamHistory", label: "Team history" },
+];
+
+function LiveScore(props: { score: ScoreBreakdown; pro: boolean }) {
+  const parts = SCORE_PARTS.filter((p) => props.pro || p.key !== "teamHistory");
+  return (
+    <section className="grid gap-1.5">
+      <h3 className="text-[0.65rem] font-semibold tracking-wider text-muted-foreground uppercase">
+        Live score · <span className="text-foreground tabular-nums">{props.score.total.toFixed(1)}</span>
+      </h3>
+      {parts.map((p) => {
+        const v = props.score[p.key];
+        const w = Math.min(50, (Math.abs(v) / 20) * 50);
+        return (
+          <div key={p.key} className="flex items-center gap-2 text-xs">
+            <span className="w-20 shrink-0 text-muted-foreground">{p.label}</span>
+            <span className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+              <span className="absolute inset-y-0 left-1/2 w-px bg-border" />
+              <span
+                className={cn("absolute inset-y-0 transition-all duration-500", v >= 0 ? "left-1/2 bg-good" : "right-1/2 bg-bad")}
+                style={{ width: `${w}%` }}
+              />
+            </span>
+            <span className={cn("w-9 shrink-0 text-right tabular-nums", v > 0 ? "text-good" : v < 0 ? "text-bad" : "text-muted-foreground")}>
+              {v > 0 ? "+" : ""}
+              {v.toFixed(1)}
+            </span>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+/**
+ * Scouting panel for one team. Read from the point of view of whoever is drafting (the viewer):
+ * their own panel helps them pick; the other panel shows what to ban or counter.
+ */
+function ScoutPanel(props: {
   side: Side;
   draft: DraftState;
   idx: StatsIndex;
-  name: string;
-  score: number;
-  /** team name / AI level line under the player name */
-  subtitle?: string;
-  /** Pro draft: the team this side plays as (logo next to the name) */
-  team?: { id: string; name: string };
-  /** trading phase (and after): show lanes. During the draft only the pick order is shown. */
-  showLanes: boolean;
-  /** draft: index of the pick slot this team is choosing right now (pulses) */
-  pickingIndex?: number;
-  /** draft: index of the ban slot this team is choosing right now (pulses) */
-  banningIndex?: number;
-  /** champion hovered (not locked in yet) for the current slot */
-  hover?: ChampId;
-  /** trading phase: this team's slots can be clicked to swap */
-  tradable?: boolean;
-  selected?: Lane;
-  onSlot?: (l: Lane) => void;
+  live: ReturnType<typeof scoreDraft>;
+  trade: boolean;
+  step: ReturnType<typeof currentStep>;
+  viewer: Side;
+  teamIds?: Partial<Record<Side, string>>;
+  names: Record<Side, string>;
+  onChampion: (c: ChampId) => void;
 }) {
-  const t = props.draft.teams[props.side];
-  const blue = props.side === "blue";
-  // Five banners: in pick order during the draft, by lane once trading starts.
-  const slots = props.showLanes
-    ? LANES.map((lane) => ({ key: lane, lane, champ: t.picks[lane] }))
-    : [0, 1, 2, 3, 4].map((i) => ({ key: String(i), lane: undefined, champ: t.order[i], picking: props.pickingIndex === i }));
+  const { side, draft, idx } = props;
+  const team = props.teamIds?.[side];
+  const pro = !!team;
+  const mine = side === props.viewer;
+  const banPhase = props.step?.type === "ban";
+  const blocks: ReactNode[] = [];
+  const list = (key: string, title: string, rows: ScoutRow[], empty: string, hint?: string) =>
+    blocks.push(<ScoutList key={key} title={title} hint={hint} rows={rows} idx={idx} empty={empty} onChampion={props.onChampion} />);
+
+  if (!props.trade && props.step) {
+    if (banPhase) {
+      if (pro) list("comfort", mine ? "Your comfort picks" : "Their comfort picks", comfortPicks(idx, draft, team!), "No games in the data.", mine ? "protect" : "ban these");
+      else if (!mine) list("banned", "Most banned", mostBanned(idx, draft), "No ban data.", "this patch");
+    } else if (mine) {
+      const first = draft.teams[side].order[0];
+      list("partners", "Best partners", bestPartners(idx, draft, side), "Pick a champion to see who pairs well.", first ? `with ${draft.teams[side].order.map((c) => idx.name(c)).slice(-2).join(", ")}` : undefined);
+    } else {
+      if (pro) list("struggles", "Struggles against", strugglesAgainst(idx, draft, team!), "No clear weak spots in the data.");
+      else list("strong", "Strongest now", strongestNow(idx, draft), "Not enough games.", "this patch");
+      const groups = answersTo(idx, draft, props.viewer);
+      if (groups.length)
+        blocks.push(
+          <section key="answers" className="grid gap-2">
+            <h3 className="text-[0.65rem] font-semibold tracking-wider text-muted-foreground uppercase">Answers to their picks</h3>
+            {groups.map((g) => (
+              <ScoutList
+                key={g.enemy}
+                title={`vs ${idx.name(g.enemy)}`}
+                hint={g.lane}
+                rows={g.answers}
+                idx={idx}
+                empty=""
+                onChampion={props.onChampion}
+              />
+            ))}
+          </section>,
+        );
+    }
+  }
+  if (mine || props.trade) blocks.push(<LiveScore key="live" score={props.live[side]} pro={pro} />);
 
   return (
-    <Card className={cn("gap-3 overflow-hidden py-4 transition-shadow", props.tradable && "ring-1 ring-primary/50")}>
-      <CardHeader className="relative px-4">
-        {/* slanted side colour tab */}
-        <span
-          aria-hidden
-          className={cn("absolute top-0 right-3 h-5 w-14 -skew-x-[25deg] rounded-sm", blue ? "bg-blue-side" : "bg-red-side")}
-        />
-        <CardTitle className={cn("flex min-w-0 items-center gap-2 pr-16 text-xl", sideText(props.side))}>
-          {props.team && <TeamLogo id={props.team.id} name={props.team.name} className="size-7" />}
-          <span className="truncate">{props.name}</span>
-        </CardTitle>
-        <div className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
-          <span className="truncate">{props.subtitle ?? (blue ? "Blue side" : "Red side")}</span>
-          <span className="shrink-0">
-            Draft score <b className="ml-1 text-xl text-foreground tabular-nums">{props.score.toFixed(1)}</b>
-          </span>
-        </div>
-      </CardHeader>
-
-      <CardContent className="grid gap-2 px-3">
-        <ul className="grid gap-2">
-          {slots.map((slot) => {
-            const picking = "picking" in slot && slot.picking;
-            // A hovered (not yet locked) champion previews in the pulsing slot.
-            const preview = picking && props.hover ? props.hover : undefined;
-            const c = slot.champ ?? preview;
-            const lane = slot.lane;
-            const offRole = !!c && !!lane && props.idx.roleGames(c, lane) < OFF_ROLE_GAMES;
-            const selected = !!lane && props.selected === lane;
-            const clickable = props.tradable && !!c && !!lane;
-            const banner = cn(
-              "relative block h-[clamp(64px,11vh,112px)] w-full overflow-hidden rounded-lg border text-left",
-              c ? "border-border" : "border-border/60 bg-muted/30",
-              picking && (blue ? "animate-pulse border-2 border-blue-side" : "animate-pulse border-2 border-red-side"),
-              clickable && "transition hover:border-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-              selected && "border-2 border-primary ring-2 ring-primary",
-              props.selected && clickable && !selected && "border-primary/50",
-            );
-            const inner = (
-              <>
-                {c ? (
-                  <>
-                    <ChampionSplash id={c} name={props.idx.name(c)} className={preview ? "opacity-70" : undefined} />
-                    {/* side-tinted fade so overlays stay readable */}
-                    <span
-                      aria-hidden
-                      className={cn(
-                        "absolute inset-0 bg-linear-to-r to-transparent to-60%",
-                        blue ? "from-blue-side/35" : "from-red-side/35",
-                      )}
-                    />
-                    <span className="sr-only">{props.idx.name(c)}</span>
-                  </>
-                ) : (
-                  <UserRound aria-hidden className="absolute top-1/2 left-6 size-12 -translate-y-1/2 text-muted-foreground/15" />
-                )}
-                {lane && (
-                  <span className="absolute top-1.5 left-1.5 grid size-8 place-items-center rounded-md bg-black/70 backdrop-blur-sm">
-                    <LaneIcon lane={lane} className="size-5" />
-                  </span>
-                )}
-                {offRole && (
-                  <span
-                    className="absolute right-1.5 bottom-1.5 rounded bg-black/75 px-1.5 py-0.5 text-[0.6rem] font-semibold text-bad uppercase"
-                    title="Few games in this lane: −4 points"
-                  >
-                    off-role
-                  </span>
-                )}
-                {picking && (
-                  <span
-                    className={cn(
-                      "absolute top-1/2 right-3 -translate-y-1/2 text-sm font-semibold",
-                      preview && "rounded bg-black/70 px-2 py-0.5",
-                      sideText(props.side),
-                    )}
-                  >
-                    Selecting…
-                  </span>
-                )}
-              </>
-            );
-            return (
-              <li key={slot.key} title={c ? props.idx.name(c) : undefined}>
-                {clickable ? (
-                  <button onClick={() => props.onSlot?.(lane!)} aria-pressed={selected} className={banner}>
-                    {inner}
-                  </button>
-                ) : (
-                  <div className={banner}>{inner}</div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-
-        {/* bans: five slots */}
-        <div className="mt-1 grid grid-cols-5 gap-1.5" aria-label="Bans">
-          {[0, 1, 2, 3, 4].map((i) => {
-            const b = t.bans[i];
-            const banning = props.banningIndex === i;
-            const preview = banning && props.hover ? props.hover : undefined;
-            return (
-              <div
-                key={i}
-                title={b ? `Banned: ${props.idx.name(b)}` : preview ? `Banning: ${props.idx.name(preview)}` : "Ban"}
-                className={cn(
-                  "relative grid aspect-square place-items-center overflow-hidden rounded-md border border-border/60 bg-muted/30",
-                  banning && "animate-pulse border-2 border-bad",
-                )}
-              >
-                {preview ? (
-                  <ChampionIcon id={preview} name={props.idx.name(preview)} className="size-full rounded-none ring-0" />
-                ) : b ? (
-                  <>
-                    <ChampionIcon id={b} name={props.idx.name(b)} className="size-full rounded-none opacity-60 ring-0 grayscale" />
-                    <span className="pointer-events-none absolute inset-0 grid place-items-center">
-                      <span className="h-0.5 w-[130%] -rotate-45 bg-bad" />
-                    </span>
-                  </>
-                ) : (
-                  <Ban aria-hidden className="size-4 text-muted-foreground/30" />
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </CardContent>
-    </Card>
+    <aside
+      aria-label={`${side} scouting`}
+      className={cn(
+        "hidden content-start gap-4 rounded-xl border-t-4 bg-card p-4 xl:grid",
+        side === "blue" ? "border-t-blue-side" : "border-t-red-side",
+      )}
+    >
+      <div className={cn("text-xs font-semibold tracking-wider uppercase", sideText(side))}>
+        {mine && !props.trade ? "Your scouting" : `${props.names[side]} scouting`}
+      </div>
+      {blocks}
+    </aside>
   );
 }
+
 
 /** Centre panel during the trading phase: the rule, how to swap, score changes, Ready buttons. */
 function TradingCard(props: {

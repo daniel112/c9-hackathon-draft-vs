@@ -125,3 +125,21 @@
     @apply font-sans;
     }
 }
+/* Home screen motion: scrolling splash columns and the leaderboard ticker. Both stop for reduced motion. */
+@theme {
+    --animate-scroll-up: scroll-up 60s linear infinite;
+    --animate-scroll-down: scroll-down 60s linear infinite;
+    --animate-marquee: marquee 35s linear infinite;
+    @keyframes scroll-up {
+        from { transform: translateY(0); }
+        to { transform: translateY(-50%); }
+    }
+    @keyframes scroll-down {
+        from { transform: translateY(-50%); }
+        to { transform: translateY(0); }
+    }
+    @keyframes marquee {
+        from { transform: translateX(0); }
+        to { transform: translateX(-50%); }
+    }
+}

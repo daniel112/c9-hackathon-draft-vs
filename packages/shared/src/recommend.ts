@@ -6,7 +6,7 @@
  * Because scoring includes the enemy's pro team (comfort picks, team history), this naturally
  * recommends banning what *that team* is good at, not just what's strong in general.
  */
-import type { ChampId, DraftState, Side } from "./types";
+import type { ChampId, DraftState, Lane, Side } from "./types";
 import { autoLanes } from "./lanes";
 import { scoreSide } from "./scoring";
 import type { StatsIndex } from "./stats";
@@ -44,4 +44,119 @@ export function recommendBans(idx: StatsIndex, d: DraftState, side: Side, count 
     .filter((s) => s.threat > 0)
     .sort((a, b) => b.threat - a.threat)
     .slice(0, count);
+}
+
+// ---------- scouting panels ----------
+
+export interface ScoutRow {
+  champ: ChampId;
+  /** taken (picked or banned) already */
+  taken: boolean;
+  /** shown number: a record like "18–6" or a percentage */
+  label: string;
+  /** good for the panel's reader (green) or bad (red) */
+  tone: "good" | "bad" | "neutral";
+}
+
+/** A team's most-played champions with its record on them (most games first). */
+export function comfortPicks(idx: StatsIndex, d: DraftState, team: string, count = 5): ScoutRow[] {
+  const taken = new Set(d.taken);
+  return idx
+    .pool()
+    .concat(idx.stats.champions.map((c) => c.id))
+    .filter((c, i, a) => a.indexOf(c) === i)
+    .map((champ) => ({ champ, r: idx.teamRecord(team, champ) }))
+    .filter((x) => x.r.games > 0)
+    .sort((a, b) => b.r.games - a.r.games || b.r.wins - a.r.wins)
+    .slice(0, count)
+    .map(({ champ, r }) => ({
+      champ,
+      taken: taken.has(champ),
+      label: `${r.wins}–${r.games - r.wins}`,
+      // Neutral: a strong comfort pick is good news for one team and a threat to the other.
+      tone: "neutral",
+    }));
+}
+
+/** Champions a team loses to most when the opponent plays them (at least 3 games). */
+export function strugglesAgainst(idx: StatsIndex, d: DraftState, team: string, count = 4): ScoutRow[] {
+  const taken = new Set(d.taken);
+  return idx.stats.champions
+    .map((c) => ({ champ: c.id, r: idx.teamRecord(team, c.id) }))
+    .filter((x) => x.r.vsGames >= 3 && x.r.vsWins * 2 < x.r.vsGames)
+    .sort((a, b) => idx.teamVsRate(team, a.champ) - idx.teamVsRate(team, b.champ) || b.r.vsGames - a.r.vsGames)
+    .slice(0, count)
+    .map(({ champ, r }) => ({ champ, taken: taken.has(champ), label: `${r.vsWins}–${r.vsGames - r.vsWins}`, tone: "bad" }));
+}
+
+/** Without pro teams (solo queue): most-banned champions on this patch window. */
+export function mostBanned(idx: StatsIndex, d: DraftState, count = 5): ScoutRow[] {
+  const taken = new Set(d.taken);
+  return idx
+    .pool()
+    .sort((a, b) => idx.banRate(b) - idx.banRate(a))
+    .slice(0, count)
+    .map((champ) => ({ champ, taken: taken.has(champ), label: `${Math.round(idx.banRate(champ) * 100)}%`, tone: "neutral" }));
+}
+
+/** Without pro teams: highest win rate champions with real games on this patch window. */
+export function strongestNow(idx: StatsIndex, d: DraftState, count = 4): ScoutRow[] {
+  const taken = new Set(d.taken);
+  return idx
+    .pool()
+    .filter((c) => idx.games(c) >= 10)
+    .sort((a, b) => idx.winRate(b) - idx.winRate(a))
+    .slice(0, count)
+    .map((champ) => ({ champ, taken: taken.has(champ), label: `${(idx.winRate(champ) * 100).toFixed(1)}%`, tone: "good" }));
+}
+
+/** Available champions that pair best with a side's picks (average duo win rate). */
+export function bestPartners(idx: StatsIndex, d: DraftState, side: Side, count = 4): ScoutRow[] {
+  const mine = d.teams[side].order;
+  if (!mine.length || mine.length >= 5) return [];
+  const taken = new Set(d.taken);
+  return idx
+    .pool()
+    .filter((c) => !taken.has(c))
+    .map((champ) => {
+      const pairs = mine.map((m) => idx.synergyOf(champ, m));
+      return { champ, wr: pairs.reduce((s, p) => s + p.wr, 0) / pairs.length, games: pairs.reduce((s, p) => s + p.games, 0) };
+    })
+    .filter((x) => x.games >= 2 && x.wr > 0.5)
+    .sort((a, b) => b.wr - a.wr)
+    .slice(0, count)
+    .map((x) => ({ champ: x.champ, taken: false, label: `${Math.round(x.wr * 100)}%`, tone: "good" }));
+}
+
+export interface AnswerGroup {
+  /** the enemy pick being answered and its (provisional) lane */
+  enemy: ChampId;
+  lane: Lane;
+  answers: ScoutRow[];
+}
+
+/**
+ * Counters to the enemy's picks: for each champion `side`'s opponent has picked, the available
+ * champions with the best lane matchup against it in its usual role (real games only).
+ */
+export function answersTo(idx: StatsIndex, d: DraftState, side: Side, perPick = 2, maxGroups = 3): AnswerGroup[] {
+  const enemy = other(side);
+  const taken = new Set(d.taken);
+  const laneOf = new Map(Object.entries(d.teams[enemy].picks).map(([l, c]) => [c, l as Lane]));
+  return d.teams[enemy].order
+    .slice(-maxGroups)
+    .reverse()
+    .map((foe) => {
+      const lane = laneOf.get(foe) ?? idx.mainRole(foe)?.lane ?? "mid";
+      const answers = idx
+        .pool()
+        .filter((c) => !taken.has(c) && idx.roleGames(c, lane) >= 10)
+        .map((champ) => ({ champ, m: idx.laneMatchup(lane, champ, foe) }))
+        .filter((x) => x.m.games >= 2 && x.m.wr > 0.5)
+        .sort((a, b) => b.m.wr - a.m.wr)
+        .slice(0, perPick)
+        .map((x) => ({ champ: x.champ, taken: false, label: `${Math.round(x.m.wr * 100)}%`, tone: "good" as const }));
+      return { enemy: foe, lane, answers };
+    })
+    .filter((g) => g.answers.length > 0);
 }

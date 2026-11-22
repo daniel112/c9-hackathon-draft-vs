@@ -34,7 +34,7 @@ export function DataInfo(props: { stats: LoadedStats; source?: DataSource; patch
         <Button
           variant="outline"
           size="sm"
-          className="fixed bottom-3 left-3 z-20 rounded-full bg-background/90 text-muted-foreground"
+          className="fixed bottom-3 left-3 z-30 max-lg:bottom-24 rounded-full bg-background/90 text-muted-foreground"
           aria-label="Where the data comes from"
         >
           <Info data-icon="inline-start" /> Data

@@ -8,7 +8,8 @@ import "./index.css";
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter>
-      <TooltipProvider>
+      {/* Tooltips wait 700 ms (and again on every card) so moving the mouse across the champion grid doesn't flash them. */}
+      <TooltipProvider delayDuration={700} skipDelayDuration={0}>
         <App />
       </TooltipProvider>
     </BrowserRouter>

@@ -1,0 +1,247 @@
+/**
+ * Builds generated/positions.json for the minimap simulation: where each role stands by game
+ * minute, where champions die, and where structures and objectives are. GRID only.
+ *
+ * Reads every game snapshot of every series feed (streamed, never loaded whole). Each series'
+ * samples are cached in generated/cache/pos-{seriesId}.json, so reruns only aggregate.
+ */
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import {
+  LANES,
+  createRng,
+  type Lane,
+  type MapPoint,
+  type MapStructure,
+  type PositionsFile,
+  type Side,
+} from "@draft-vs/shared";
+import { zstdLines } from "./zstd-lines";
+
+/** Seconds between position samples per game. */
+const SAMPLE_EVERY_S = 20;
+/** Whole-game tracks kept per role/side, and the minimum minutes a track must cover. */
+const KEEP_TRACKS = 24;
+const MIN_TRACK_MINUTES = 22;
+/** Sample points kept per role/side/minute and per death minute. */
+const KEEP_ROLE = 24;
+const KEEP_DEATHS = 60;
+/** Last minute bucket; later samples go into it. */
+export const MAX_MINUTE = 45;
+/** Riot's map 11 frame (Data Dragon map.json), which the minimap image covers. */
+const MAP_FRAME = { min: { x: -120, y: -120 }, max: { x: 14870, y: 14980 } };
+
+/** What the pipeline knows about a game: lanes come from the stats build (lanes.ts). */
+export interface PositionGame {
+  gameId: string;
+  seriesId: string;
+  /** per side, champion id → lane */
+  lanes: Record<Side, Map<string, Lane>>;
+  /**
+   * player id → side and lane. The main lookup: feed snapshots name a player's champion and
+   * team side only now and then.
+   */
+  players?: Map<string, { side: Side; lane: Lane }>;
+}
+
+/** One series' raw samples (cached). */
+interface SeriesSamples {
+  /** [side, lane, minute, x, y, track] (track = `${gameId}|${playerId}`) */
+  roles: [Side, Lane, number, number, number, string?][];
+  /** [minute, x, y] */
+  deaths: [number, number, number][];
+  structures?: MapStructure[];
+  objectives?: Record<string, MapPoint>;
+}
+
+interface SnapPlayer {
+  id: string;
+  character?: { id: string };
+  position?: MapPoint;
+  alive?: boolean;
+}
+interface SnapGame {
+  id: string;
+  clock?: { currentSeconds?: number };
+  teams?: { side?: string; players?: SnapPlayer[] }[];
+  structures?: { id: string; type: string; side: string; position?: MapPoint }[];
+  nonPlayerCharacters?: { id: string; position?: MapPoint | null }[];
+}
+
+const minuteOf = (s: number) => Math.min(MAX_MINUTE, Math.floor(s / 60));
+
+/** "blue-turret-top-1" → structure info (positions from the feed). */
+export function toStructure(s: { id: string; type: string; side: string; position?: MapPoint }): MapStructure | undefined {
+  if (!s.position || (s.side !== "blue" && s.side !== "red")) return undefined;
+  const m = /^(blue|red)-(turret|inhibitor|nexus)(?:-(top|mid|bot|base))?(?:-(\d))?$/.exec(s.id);
+  if (!m) return undefined;
+  const type = m[2] === "turret" ? "tower" : (m[2] as "inhibitor" | "nexus");
+  const lane = (m[3] ?? "base") as MapStructure["lane"];
+  return { id: s.id, type, side: s.side, lane, tier: type === "tower" && lane !== "base" ? Number(m[4] ?? 0) : 0, x: s.position.x, y: s.position.y };
+}
+
+/** Objective pits we draw (several GRID NPCs share one pit). */
+export function toObjectives(npcs: SnapGame["nonPlayerCharacters"]): Record<string, MapPoint> {
+  const out: Record<string, MapPoint> = {};
+  const pit = (key: string, ids: RegExp) => {
+    const pts = (npcs ?? []).filter((n) => ids.test(n.id) && n.position).map((n) => n.position!);
+    if (pts.length) out[key] = { x: avg(pts.map((p) => p.x)), y: avg(pts.map((p) => p.y)) };
+  };
+  pit("dragon", /Drake$|^elderDragon$/);
+  pit("baron", /^baron$/);
+  pit("riftHerald", /^riftHerald$/);
+  pit("voidGrubs", /^voidGrub/);
+  pit("atakhan", /Atakhan$/);
+  return out;
+}
+const avg = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b, 0) / xs.length);
+
+/** Sample positions and deaths from one series feed. */
+export async function sampleSeries(file: string, games: Map<string, PositionGame>): Promise<SeriesSamples> {
+  const out: SeriesSamples = { roles: [], deaths: [] };
+  const nextSample = new Map<string, number>();
+  const wasAlive = new Map<string, boolean>(); // `${gameId}|${playerId}`
+  // Snapshots only include a player's champion now and then, so remember it.
+  const champOf = new Map<string, string>(); // `${gameId}|${playerId}` → champion id
+  for await (const line of zstdLines(file)) {
+    if (!line.includes('"seriesState"')) continue;
+    const env = JSON.parse(line) as { events: { seriesState?: { games?: SnapGame[] } }[] };
+    for (const e of env.events) {
+      const g = e.seriesState?.games?.at(-1);
+      if (!g) continue;
+      const meta = games.get(g.id);
+      if (!meta) continue;
+      if (!out.structures && g.structures?.length) {
+        const st = g.structures.map(toStructure).filter((s): s is MapStructure => !!s);
+        if (st.length >= 30) out.structures = st;
+      }
+      if (Object.keys(out.objectives ?? {}).length < 5 && g.nonPlayerCharacters?.length) {
+        out.objectives = { ...toObjectives(g.nonPlayerCharacters), ...out.objectives };
+      }
+      const sec = g.clock?.currentSeconds ?? 0;
+      const sample = sec >= (nextSample.get(g.id) ?? 0);
+      if (sample) nextSample.set(g.id, sec + SAMPLE_EVERY_S);
+      for (const t of g.teams ?? []) {
+        for (const p of t.players ?? []) {
+          const who = meta.players?.get(p.id);
+          const side = (t.side === "blue" || t.side === "red" ? t.side : who?.side) as Side | undefined;
+          if (!side) continue;
+          const pos = p.position;
+          const key = `${g.id}|${p.id}`;
+          if (pos && wasAlive.get(key) === true && p.alive === false) out.deaths.push([minuteOf(sec), pos.x, pos.y]);
+          if (p.alive !== undefined) wasAlive.set(key, p.alive);
+          if (p.character?.id) champOf.set(key, p.character.id);
+          const champ = champOf.get(key);
+          const lane = who?.lane ?? (champ ? meta.lanes[side].get(champ) : undefined);
+          if (sample && sec > 0 && pos && p.alive !== false && lane) out.roles.push([side, lane, minuteOf(sec), pos.x, pos.y, key]);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+export async function buildPositions(opts: {
+  games: PositionGame[];
+  dataDir: string;
+  cacheDir: string;
+  outFile: string;
+  log?: (s: string) => void;
+}): Promise<PositionsFile | undefined> {
+  const log = opts.log ?? console.log;
+  const bySeries = new Map<string, Map<string, PositionGame>>();
+  for (const g of opts.games) {
+    const m = bySeries.get(g.seriesId) ?? new Map();
+    m.set(g.gameId, g);
+    bySeries.set(g.seriesId, m);
+  }
+
+  const roles = new Map<string, number[][]>();
+  const deaths = new Map<number, number[][]>();
+  /** `${side}|${lane}` → track id → minute → point */
+  const tracks = new Map<string, Map<string, Map<number, [number, number]>>>();
+  let structures: MapStructure[] | undefined;
+  let objectives: Record<string, MapPoint> | undefined;
+  let done = 0;
+  const started = Date.now();
+  for (const [sid, games] of bySeries) {
+    const cache = resolve(opts.cacheDir, `pos-${sid}.json`);
+    let s: SeriesSamples;
+    if (existsSync(cache)) s = JSON.parse(readFileSync(cache, "utf8")) as SeriesSamples;
+    else {
+      const file = resolve(opts.dataDir, `lol/events_${sid}_grid.jsonl.zst`);
+      s = existsSync(file) ? await sampleSeries(file, games) : { roles: [], deaths: [] };
+      writeFileSync(cache, JSON.stringify(s));
+    }
+    for (const [side, lane, min, x, y, track] of s.roles) {
+      const k = `${side}|${lane}|${min}`;
+      (roles.get(k) ?? roles.set(k, []).get(k)!).push([x, y]);
+      if (track) {
+        const rk = `${side}|${lane}`;
+        const byTrack = tracks.get(rk) ?? tracks.set(rk, new Map()).get(rk)!;
+        const t = byTrack.get(track) ?? byTrack.set(track, new Map()).get(track)!;
+        if (!t.has(min)) t.set(min, [x, y]);
+      }
+    }
+    for (const [min, x, y] of s.deaths) (deaths.get(min) ?? deaths.set(min, []).get(min)!).push([x, y]);
+    structures ??= s.structures;
+    // Some pits (e.g. Atakhan) only have a position in some games: fill gaps from any series.
+    if (s.objectives) objectives = { ...s.objectives, ...objectives };
+    if (++done % 100 === 0 || done === bySeries.size)
+      log(`  positions: ${done}/${bySeries.size} series (${((Date.now() - started) / 1000).toFixed(0)}s)`);
+  }
+  if (!structures || !objectives) {
+    log("  positions: no map structures found, skipped");
+    return undefined;
+  }
+
+  // Keep a fixed-size, reproducible sample per bucket.
+  const rng = createRng(11);
+  const keep = (pts: number[][], n: number) => {
+    const a = [...pts];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = rng.int(i + 1);
+      [a[i], a[j]] = [a[j]!, a[i]!];
+    }
+    return a.slice(0, n).flatMap(([x, y]) => [Math.round(x!), Math.round(y!)]);
+  };
+  const file: PositionsFile = {
+    version: 1,
+    generatedAt: new Date().toISOString(),
+    games: opts.games.length,
+    map: MAP_FRAME,
+    structures,
+    objectives,
+    roles: Object.fromEntries([...roles].sort().map(([k, pts]) => [k, keep(pts, KEEP_ROLE)])),
+    deaths: Object.fromEntries([...deaths].sort((a, b) => a[0] - b[0]).map(([m, pts]) => [String(m), keep(pts, KEEP_DEATHS)])),
+    tracks: Object.fromEntries(
+      [...tracks].sort().map(([rk, byTrack]) => {
+        const full = [...byTrack.values()].filter((t) => t.size >= MIN_TRACK_MINUTES);
+        const flat = full.map((t) => {
+          const last = Math.max(...t.keys());
+          const out: number[] = [];
+          for (let m = 0; m <= last; m++) {
+            const p = t.get(m);
+            out.push(p ? Math.round(p[0]) : -1, p ? Math.round(p[1]) : -1);
+          }
+          return out;
+        });
+        // Reproducible pick of KEEP_TRACKS tracks.
+        for (let i = flat.length - 1; i > 0; i--) {
+          const j = rng.int(i + 1);
+          [flat[i], flat[j]] = [flat[j]!, flat[i]!];
+        }
+        return [rk, flat.slice(0, KEEP_TRACKS)];
+      }),
+    ),
+  };
+  writeFileSync(opts.outFile, JSON.stringify(file));
+  const nRole = [...roles.values()].reduce((a, p) => a + p.length, 0);
+  log(
+    `wrote ${opts.outFile} — ${nRole} role samples in ${roles.size} buckets, ` +
+      `${[...deaths.values()].reduce((a, p) => a + p.length, 0)} deaths, ${structures.length} structures`,
+  );
+  return file;
+}
+
+export const laneIndex = (l: Lane) => LANES.indexOf(l);

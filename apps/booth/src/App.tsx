@@ -77,6 +77,12 @@ export function App() {
     return s && finished ? new StatsIndex(s, finished.session.patch) : undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stats, finished]);
+  /** Most-played pro champions, for the start screen's splash art. */
+  const heroChampions = useMemo(() => {
+    const games = new Map<string, number>();
+    for (const r of stats?.pro.champLane ?? []) games.set(r.champ, (games.get(r.champ) ?? 0) + r.games);
+    return [...games].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([c]) => c);
+  }, [stats]);
   /** Every champion from both sources, for leaderboard icons. */
   const allChampions = useMemo<ChampionInfo[]>(
     () => [...(stats?.pro.champions ?? []), ...(stats?.soloq?.champions ?? [])],
@@ -141,6 +147,7 @@ export function App() {
                 proInfo={proSummary(stats.pro)}
                 proDates={proDates(stats.pro)}
                 teams={playableTeams(stats.pro)}
+                heroChampions={heroChampions}
                 defaultTeam={defaultTeam(stats.pro)}
                 onStart={(c) => begin(c)}
                 onLeaderboard={() => navigate(PATHS.board)}
