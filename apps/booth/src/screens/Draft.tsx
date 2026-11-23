@@ -50,6 +50,28 @@ import { MatchupIntro } from "../components/MatchupIntro";
 import type { Session } from "../App";
 
 const TURN_SECONDS = 30;
+
+/**
+ * What the player gets to see. The AI drafts at full strength on every level; difficulty only
+ * changes how much help you get.
+ */
+interface Assist {
+  /** untimed scouting report before the draft (Pro draft only) */
+  scoutingPeriod: boolean;
+  /** suggested bans and "Best ban" tags */
+  suggestions: boolean;
+  /** draft scores and live score bars during the draft (always shown on the result screen) */
+  liveScore: boolean;
+  /** scouting panels beside the champion list */
+  scoutPanels: boolean;
+}
+export const ASSIST: Record<Session["mode"], Assist> = {
+  easy: { scoutingPeriod: true, suggestions: true, liveScore: true, scoutPanels: true },
+  normal: { scoutingPeriod: true, suggestions: false, liveScore: true, scoutPanels: true },
+  // Hard still gets the pre-draft report, so you know who you're facing; nothing after that.
+  hard: { scoutingPeriod: true, suggestions: false, liveScore: false, scoutPanels: false },
+  local: { scoutingPeriod: false, suggestions: true, liveScore: true, scoutPanels: true },
+};
 const AI_DELAY_MS = 900;
 const OFF_ROLE_GAMES = 10;
 
@@ -87,7 +109,8 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
    * Easy + Pro draft only: a scouting period before the draft, with no clock, so new players can
    * read both teams' reports. START DRAFT (or Enter) ends it.
    */
-  const [scouting, setScouting] = useState(session.mode === "easy" && session.source === "pro" && !!session.teamIds);
+  const assist = ASSIST[session.mode];
+  const [scouting, setScouting] = useState(assist.scoutingPeriod && session.source === "pro" && !!session.teamIds);
   /** Pro draft vs AI: a full-screen "your team VS ???" cinematic first; the opponent roulette lands on the real one. */
   const [intro, setIntro] = useState(session.source === "pro" && session.mode !== "local" && !!session.teamIds);
   /** Nothing moves (no clock, no AI) during the intro or the scouting period. */
@@ -138,7 +161,8 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
   useEffect(() => {
     if (paused || !isAiTurn || session.mode === "local") return;
     const t = setTimeout(() => {
-      const m = aiMove(idx, draft, session.mode as "easy" | "normal" | "hard", rng);
+      // Full strength on every difficulty: difficulty only changes how much help the player gets.
+      const m = aiMove(idx, draft, "hard", rng);
       act(m.champ);
     }, AI_DELAY_MS);
     return () => clearTimeout(t);
@@ -162,7 +186,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
   useEffect(() => {
     if (!tradeStarted || !aiSide) return;
     const t = setTimeout(() => {
-      const r = aiTrade(idx, latestDraft.current, aiSide, session.mode as "easy" | "normal" | "hard");
+      const r = aiTrade(idx, latestDraft.current, aiSide, "hard");
       if (r.moves.length) setDraft(r.draft);
       setTrade((tr) => tr && { ...tr, aiMoves: r.moves, aiDone: true });
     }, 1500);
@@ -242,7 +266,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
 
   /** Ban suggestions: champions that would raise the enemy's score the most if they picked them next. */
   const suggestedBans = useMemo(
-    () => (banning ? recommendBans(idx, draft, actingSide, 3) : []),
+    () => (banning && assist.suggestions ? recommendBans(idx, draft, actingSide, 3) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [banning, draft, actingSide],
   );
@@ -334,8 +358,8 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
         }
       />
 
-      <div className="grid gap-3 xl:grid-cols-[260px_minmax(0,1fr)_260px]">
-        <ScoutPanel side="blue" {...panelProps} hidden={scouting} />
+      <div className={cn("grid gap-3", assist.scoutPanels && "xl:grid-cols-[260px_minmax(0,1fr)_260px]")}>
+        {assist.scoutPanels && <ScoutPanel side="blue" {...panelProps} hidden={scouting} />}
 
         {scouting ? (
           <ScoutingReport
@@ -354,6 +378,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
             aiSide={aiSide}
             names={session.nicknames}
             scores={{ blue: live.blue.total, red: live.red.total }}
+            showScores={assist.liveScore}
             idx={idx}
             onReady={(side) => setTrade({ ...trade, ready: { ...trade.ready, [side]: true }, selected: undefined })}
             onStart={finish}
@@ -430,7 +455,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                   {viewingEnemy && " (the team you're banning against)"}
                 </span>
               )}
-              {banning && (
+              {banning && assist.suggestions && (
                 <span>
                   <Ban className="inline size-3 text-bad" /> <b className="text-foreground">Best ban</b> would help {enemyName} most
                   next
@@ -575,7 +600,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
         </Card>
         )}
 
-        <ScoutPanel side="red" {...panelProps} hidden={scouting} />
+        {assist.scoutPanels && <ScoutPanel side="red" {...panelProps} hidden={scouting} />}
       </div>
 
       <section aria-label="Draft board" className="grid gap-2">
@@ -594,7 +619,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
           tradable={{ blue: canTrade && humans.includes("blue") && !trade?.ready.blue, red: canTrade && humans.includes("red") && !trade?.ready.red }}
           selected={trade?.selected}
           onSlot={onSlot}
-          scores={{ blue: live.blue.total, red: live.red.total }}
+          scores={assist.liveScore ? { blue: live.blue.total, red: live.red.total } : undefined}
           phase={phaseLabel}
           timer={
             paused
@@ -734,7 +759,8 @@ function PickStrip(props: {
   tradable: Record<Side, boolean>;
   selected?: { side: Side; lane: Lane };
   onSlot: (side: Side, l: Lane) => void;
-  scores: Record<Side, number>;
+  /** undefined = hidden until the result screen (Hard) */
+  scores?: Record<Side, number>;
   phase: string;
   timer?: { left: number; total: number; side?: Side; note: string; thinking?: boolean };
 }) {
@@ -844,11 +870,13 @@ function PickStrip(props: {
           <div className="grid gap-1">
             <div className="text-[0.65rem] font-semibold tracking-[0.2em] text-muted-foreground uppercase">{props.phase}</div>
             <div className="flex items-baseline justify-center gap-2 font-heading text-2xl font-black tabular-nums xl:text-3xl">
-              <span className="text-blue-side">{props.scores.blue.toFixed(1)}</span>
+              <span className="text-blue-side">{props.scores ? props.scores.blue.toFixed(1) : "?"}</span>
               <span className="text-sm text-muted-foreground">vs</span>
-              <span className="text-red-side">{props.scores.red.toFixed(1)}</span>
+              <span className="text-red-side">{props.scores ? props.scores.red.toFixed(1) : "?"}</span>
             </div>
-            <div className="text-[0.6rem] tracking-widest text-muted-foreground uppercase">draft score</div>
+            <div className="text-[0.6rem] tracking-widest text-muted-foreground uppercase">
+              {props.scores ? "draft score" : "score revealed after the draft"}
+            </div>
             {timer && (
               <div className="mt-1 grid justify-items-center gap-0.5">
                 <div className="flex items-center gap-1 text-2xl font-bold tabular-nums">
@@ -1040,6 +1068,8 @@ function TradingCard(props: {
   aiSide?: Side;
   names: Record<Side, string>;
   scores: Record<Side, number>;
+  /** Hard hides scores until the result screen */
+  showScores: boolean;
   idx: StatsIndex;
   onReady: (side: Side) => void;
   onStart: () => void;
@@ -1062,7 +1092,9 @@ function TradingCard(props: {
         {canTrade ? (
           <div className="rounded-lg border border-primary/40 bg-accent/40 px-3 py-2 text-sm">
             <b>Click one of your champions, then another, to swap their lanes.</b>{" "}
-            <span className="text-muted-foreground">Fix any off-role picks and play the lane matchups. Your score updates live.</span>
+            <span className="text-muted-foreground">
+              Fix any off-role picks and play the lane matchups.{props.showScores ? " Your score updates live." : ""}
+            </span>
           </div>
         ) : (
           <div className="rounded-lg border px-3 py-2 text-sm text-muted-foreground">
@@ -1073,6 +1105,21 @@ function TradingCard(props: {
         <ul className="grid gap-2">
           {props.humans.map((side) => {
             const delta = props.scores[side] - trade.startScores[side];
+            if (!props.showScores)
+              return (
+                <li key={side} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3 py-2">
+                  <b className={sideText(side)}>{props.names[side]}</b>
+                  {trade.ready[side] ? (
+                    <Badge className="h-8 px-3">
+                      <Check /> Ready
+                    </Badge>
+                  ) : (
+                    <Button onClick={() => props.onReady(side)} disabled={!canTrade}>
+                      <Check data-icon="inline-start" /> Lock in
+                    </Button>
+                  )}
+                </li>
+              );
             return (
               <li key={side} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3 py-2">
                 <span>

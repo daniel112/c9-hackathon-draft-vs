@@ -23,11 +23,12 @@ export interface StartChoice {
   team?: string;
 }
 
-const MODES: { id: Mode; label: string; icon: LucideIcon; tip: string }[] = [
-  { id: "easy", label: "Easy", icon: Bot, tip: "AI that picks like a casual fan" },
-  { id: "normal", label: "Normal", icon: Bot, tip: "AI that drafts for its own strength" },
-  { id: "hard", label: "Hard", icon: Flame, tip: "AI that counters you and bans your best picks" },
-  { id: "local", label: "Friend", icon: Users, tip: "Two players, one screen" },
+/** The AI drafts at full strength on every level; difficulty is how much help you get. */
+const MODES: { id: Mode; label: string; sub: string; icon: LucideIcon; tip: string }[] = [
+  { id: "easy", label: "Easy", sub: "Full help", icon: Bot, tip: "Scouting report, ban suggestions, live score and all stats" },
+  { id: "normal", label: "Normal", sub: "Some help", icon: Bot, tip: "Scouting report and live score, no ban suggestions" },
+  { id: "hard", label: "Hard", sub: "No help", icon: Flame, tip: "Scouting report only: no panels or suggestions in the draft, score revealed after it" },
+  { id: "local", label: "Friend", sub: "Two players", icon: Users, tip: "Two players, one screen" },
 ];
 
 const SOURCES: { id: DataSource; label: string; sub: string; icon: LucideIcon; tip: string }[] = [
@@ -249,7 +250,7 @@ export function Start(props: {
             {nameError && <p className="text-sm text-bad">Enter {mode === "local" ? "both names" : "a name"} to play.</p>}
           </Step>
 
-          <Step n={2} label="Opponent">
+          <Step n={2} label="Opponent" tip="The AI always drafts its best. Difficulty sets how much help you get: every level starts with a scouting report; Easy shows everything during the draft, Hard shows nothing until the result.">
             <ToggleGroup
               type="single"
               variant="outline"
@@ -268,7 +269,7 @@ export function Start(props: {
                 >
                   <m.icon className={cn("size-6!", m.id === "hard" && "text-bad")} />
                   <span className="font-semibold">{m.label}</span>
-                  {m.id !== "local" && <span className="-mt-1 text-[0.65rem] text-muted-foreground uppercase">AI</span>}
+                  <span className="-mt-1 text-[0.65rem] text-muted-foreground uppercase">{m.sub}</span>
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
