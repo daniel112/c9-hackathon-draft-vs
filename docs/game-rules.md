@@ -7,7 +7,16 @@ How a Draft VS game runs, and how it follows the pro (tournament) draft.
 A split screen: splash art, the logo and a big **PLAY** button on the left (on small screens the art becomes a band at the top and PLAY is pinned to the bottom), and four short setup steps on the right. Longer explanations sit behind ⓘ icons. A ticker along the bottom scrolls today's top drafts for the selected mode, with a link to the full leaderboard. Press Enter anywhere to play.
 
 1. **Name** (two names in vs Friend).
-2. **Opponent:** AI Easy, Normal or Hard, or a Friend on the same screen.
+2. **Opponent:** AI Easy, Normal or Hard, or a Friend on the same screen. **The AI always drafts at full strength** (it counters you, bans your best options and makes its best lane trades); difficulty only sets how much help you get:
+
+   | | Scouting report before the draft (Pro) | Scouting panels | Suggested bans | Live draft score |
+   |---|---|---|---|---|
+   | **Easy** ("Full help") | yes | yes | yes | yes |
+   | **Normal** ("Some help") | yes | yes | no | yes |
+   | **Hard** ("No help") | yes | no | no | no: shown as "? vs ?", revealed on the result screen |
+   | **Friend** | no | yes | yes | yes |
+
+   Champion cards (win rate, pick rate, matchup hints, team records) look the same on every level.
 3. **Mode:**
    - **Pro** uses pro matches from LCK, LEC, LTA and LCS (GRID data): the pro meta, comfort and flex picks.
    - **Solo queue** uses Ranked Solo/Duo games played by Diamond+ players (Riot API): what wins in high-elo ranked. It's only selectable when solo queue stats have been built on the machine (`npm run crawl-soloq`, then `npm run stats-soloq`).
@@ -26,7 +35,7 @@ The patch is picked at random from patches with at least 30 games in the chosen 
 
 **Matchup intro (Pro draft vs AI: Easy, Normal, Hard).** After PLAY, a full-screen cinematic: your team on one side (logo, name, side, record in the data, your name), a big VS, and a roulette of pro teams on the other side that spins, slows down and lands on your random opponent, then shows its side and record. It continues to the draft by itself about two seconds after the reveal (about 6 seconds in all); click, Enter, Space or Skip to go straight on. The draft clock and the AI wait until it's over. vs Friend and solo queue drafts skip it.
 
-**Scouting period (Easy, Pro draft only).** Before the first ban, the middle of the screen shows a scouting report with no clock: each team's comfort picks (yours "you're best with these", theirs "ban these") and the champions each team struggles against (yours "watch out for these", theirs "pick these"), plus three tips. Nothing happens until you press **START DRAFT** (or Enter); then the first turn's clock starts. Normal, Hard, vs Friend and solo queue drafts start straight away.
+**Scouting period (every AI level, Pro draft only).** Before the first ban, the middle of the screen shows a scouting report with no clock: each team's comfort picks (yours "you're best with these", theirs "ban these") and the champions each team struggles against (yours "watch out for these", theirs "pick these"), plus three tips. Nothing happens until you press **START DRAFT** (or Enter); then the first turn's clock starts. vs Friend and solo queue drafts start straight away.
 
 Pro draft order, 20 steps, 30 seconds per human turn.
 
@@ -79,7 +88,7 @@ In Draft VS:
 - At **20 seconds left** trades close ("runes & spells"). The game starts at 0, or straight away with **Start the game**.
 - A notice appears in the header bar (where the turn timer was) and in the centre panel; there are no pop-ups.
 
-**vs AI:** the AI makes its trades about a second into the phase and says what it changed. Easy keeps the lanes it has. Normal picks the lane arrangement that maximises its own score. Hard maximises the gap between the two scores, so it also plays the lane matchups. It only trades for a gain of more than half a point.
+**vs AI:** the AI makes its trades about a second into the phase and says what it changed. On every difficulty it picks the lane arrangement that maximises the gap between the two scores, so it also plays the lane matchups. It only trades for a gain of more than half a point.
 
 **vs Friend (one screen, one mouse):** both team panels are live at the same time. Each player can only swap their own team, so there's never a conflict, and each has their own **Lock in** button. Players take turns with the mouse inside the 40-second window; the game starts as soon as both have locked in.
 
