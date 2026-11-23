@@ -21,6 +21,8 @@ export interface StartChoice {
   side: Side | "random";
   /** Pro draft: player 1's pro team (GRID team_id); Cloud9 by default */
   team?: string;
+  /** vs Friend: ban suggestions and counter picks (default on) */
+  helpers?: boolean;
 }
 
 /** The AI drafts at full strength on every level; difficulty is how much help you get. */
@@ -139,6 +141,7 @@ export function Start(props: {
   const [source, setSource] = useState<DataSource>(props.initial?.source === "soloq" && props.soloqInfo ? "soloq" : "pro");
   const [side, setSide] = useState<Side | "random">(props.initial?.side ?? "random");
   const [team, setTeam] = useState<string | undefined>(props.initial?.team ?? props.defaultTeam);
+  const [helpers, setHelpers] = useState(props.initial?.helpers ?? true);
   const [nameError, setNameError] = useState(false);
   const teamInfo = props.teams.find((t) => t.id === team);
   const top = useLeaderboard(10, "today", source);
@@ -155,6 +158,7 @@ export function Start(props: {
       source,
       side,
       team,
+      helpers: mode === "local" ? helpers : undefined,
       // nicknames.blue = player 1, nicknames.red = player 2 / AI; App maps them to real sides.
       nicknames: { blue: clean(p1), red: mode === "local" ? clean(p2) : `AI (${mode})` },
     });
@@ -275,6 +279,17 @@ export function Start(props: {
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
+            {mode === "local" && (
+              <label className="flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2">
+                <span className="grid min-w-0 flex-1">
+                  <span className="text-sm font-semibold">Draft helpers</span>
+                  <span className="text-xs text-muted-foreground">
+                    Ban suggestions and counter picks. Synergy picks and the live score always show.
+                  </span>
+                </span>
+                <Switch checked={helpers} onChange={setHelpers} label="Draft helpers" />
+              </label>
+            )}
           </Step>
 
           <Step
@@ -408,5 +423,37 @@ export function Start(props: {
       {/* small screens: Play stays pinned to the bottom */}
       <div className="sticky bottom-0 z-20 border-t bg-card/95 p-3 backdrop-blur lg:hidden">{playButton("w-full")}</div>
     </div>
+  );
+}
+
+/** Small on/off switch (a checkbox with switch semantics). */
+function Switch(props: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <span className="flex shrink-0 items-center gap-2">
+      <span className={cn("w-6 text-right text-xs font-semibold", props.checked ? "text-primary" : "text-muted-foreground")}>
+        {props.checked ? "On" : "Off"}
+      </span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={props.checked}
+        aria-label={props.label}
+        onClick={(e) => {
+          e.preventDefault();
+          props.onChange(!props.checked);
+        }}
+        className={cn(
+          "relative h-6 w-11 rounded-full border transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+          props.checked ? "border-primary bg-primary" : "border-border bg-muted",
+        )}
+      >
+        <span
+          className={cn(
+            "absolute top-0.5 left-0.5 size-4.5 rounded-full bg-white shadow transition-transform",
+            props.checked && "translate-x-5",
+          )}
+        />
+      </button>
+    </span>
   );
 }

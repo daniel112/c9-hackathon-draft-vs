@@ -22,6 +22,8 @@ export interface Session {
   teamIds?: Partial<Record<Side, string>>;
   patch: string;
   seed: number;
+  /** vs Friend: ban suggestions and counter-pick info (default on). Synergy picks always show. */
+  helpers?: boolean;
 }
 
 /** A finished draft, kept with the session it belongs to so back/forward never mixes games. */
@@ -129,6 +131,7 @@ export function App() {
       source,
       patch: rng.pick(patches.length ? patches : data.patches),
       seed: rng.seed,
+      helpers: choice.mode === "local" ? choice.helpers !== false : undefined,
     });
     navigate(PATHS.draft, { replace });
   };
