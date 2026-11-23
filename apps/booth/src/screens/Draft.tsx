@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeftRight, Ban, Check, ChevronLeft, ChevronRight, Info, Search, Star, UserRound, X } from "lucide-react";
 import {
+  DEFAULT_WEIGHTS as W,
   DRAFT_ORDER,
   LANES,
   TRADE_LOCK_SECONDS,
@@ -50,6 +51,10 @@ import { MatchupIntro } from "../components/MatchupIntro";
 import type { Session } from "../App";
 
 const TURN_SECONDS = 30;
+/** At or below this many seconds the timer turns red and the countdown appears. */
+const LOW_TIME = 10;
+/** At or below this, the screen edges glow and the slot says what will be locked in. */
+const CRITICAL_TIME = 5;
 
 /**
  * What the player gets to see. The AI drafts at full strength on every level; difficulty only
@@ -325,8 +330,19 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
   const aiSideTeam = aiSide ? session.teamIds?.[aiSide] : undefined;
   const myTeam = session.teamIds?.[session.playerSide];
 
+  const urgent = humanTurn && !intro && !scouting && timeLeft <= CRITICAL_TIME && timeLeft > 0;
+
   return (
     <div className="grid gap-3">
+      {urgent && (
+        // Red glow around the screen edges on your own turn, stronger as time runs out.
+        <div
+          key={timeLeft}
+          aria-hidden
+          className="pointer-events-none fixed inset-0 z-40 animate-edge-beat motion-reduce:animate-none"
+          style={{ boxShadow: `inset 0 0 ${60 + (CRITICAL_TIME - timeLeft) * 25}px ${8 + (CRITICAL_TIME - timeLeft) * 6}px color-mix(in oklab, var(--bad) ${40 + (CRITICAL_TIME - timeLeft) * 10}%, transparent)` }}
+        />
+      )}
       {intro && myTeam && aiSideTeam && (
         <MatchupIntro
           idx={idx}
@@ -609,6 +625,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
           idx={idx}
           banningSide={!paused && step?.type === "ban" ? step.side : undefined}
           hover={humanTurn && step?.type === "ban" ? hovered : undefined}
+          countdown={humanTurn && step?.type === "ban" && timeLeft <= LOW_TIME ? timeLeft : undefined}
         />
         <PickStrip
           draft={draft}
@@ -627,7 +644,14 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
               : trade
               ? { left: trade.secondsLeft, total: TRADE_PHASE_SECONDS, side: undefined, note: canTrade ? `trades close in ${trade.secondsLeft - TRADE_LOCK_SECONDS}s` : "runes and spells" }
               : step
-                ? { left: isAiTurn ? TURN_SECONDS : timeLeft, total: TURN_SECONDS, side: step.side, note: isAiTurn ? "thinking…" : `${session.nicknames[step.side]} ${step.type}s`, thinking: isAiTurn }
+                ? {
+                    left: isAiTurn ? TURN_SECONDS : timeLeft,
+                    total: TURN_SECONDS,
+                    side: step.side,
+                    note: isAiTurn ? "thinking…" : `${session.nicknames[step.side]} ${step.type}s`,
+                    thinking: isAiTurn,
+                    human: humanTurn ? { action: step.type, hoverName: hovered && !draft.taken.includes(hovered) ? idx.name(hovered) : undefined } : undefined,
+                  }
                 : undefined
           }
         />
@@ -693,7 +717,14 @@ function TopBars(props: {
 }
 
 /** Bans above the pick strip: 3 · gap · 2 per side (ban phase 1, ban phase 2), red mirrored. */
-export function BanRow(props: { draft: DraftState; idx: StatsIndex; banningSide?: Side; hover?: ChampId }) {
+export function BanRow(props: {
+  draft: DraftState;
+  idx: StatsIndex;
+  banningSide?: Side;
+  hover?: ChampId;
+  /** seconds left, shown over the slot being banned when time is low */
+  countdown?: number;
+}) {
   const group = (side: Side) => {
     const t = props.draft.teams[side];
     const slot = (i: number) => {
@@ -721,6 +752,7 @@ export function BanRow(props: { draft: DraftState; idx: StatsIndex; banningSide?
           ) : (
             <Ban aria-hidden className="size-4 text-muted-foreground/30" />
           )}
+          {banning && props.countdown !== undefined && <Countdown seconds={props.countdown} className="text-2xl" />}
         </div>
       );
     };
@@ -762,21 +794,40 @@ export function PickStrip(props: {
   /** undefined = hidden until the result screen (Hard) */
   scores?: Record<Side, number>;
   phase: string;
-  timer?: { left: number; total: number; side?: Side; note: string; thinking?: boolean };
+  timer?: {
+    left: number;
+    total: number;
+    side?: Side;
+    note: string;
+    thinking?: boolean;
+    /** set on a human's draft turn: drives the countdown and the auto-lock warning */
+    human?: { action: "pick" | "ban"; hoverName?: string };
+  };
 }) {
   const { timer } = props;
   const frac = timer ? Math.max(0, Math.min(1, timer.left / timer.total)) : 0;
+  /** Bar turns red and beats once a second (any running timer, including trading). */
+  const low = !!timer && !timer.thinking && timer.left <= LOW_TIME && timer.left > 0;
+  const human = low ? timer?.human : undefined;
+  const critical = !!human && timer!.left <= CRITICAL_TIME;
+  const autoLock = human
+    ? human.hoverName
+      ? `Auto-locks ${human.hoverName} in ${timer!.left}`
+      : `Random ${human.action} in ${timer!.left}`
+    : undefined;
   const half = (side: Side) => {
     const active = !!timer && (timer.side === side || timer.side === undefined);
     return (
-      <div className="relative h-1.5 overflow-hidden bg-border/60">
+      <div className={cn("relative overflow-hidden bg-border/60 transition-[height]", low ? "h-2.5" : "h-1.5")}>
         {active && (
           <div
+            key={low ? timer!.left : "steady"}
             className={cn(
               "absolute inset-y-0 transition-[width] duration-1000 ease-linear",
               side === "blue" ? "right-0 bg-blue-side" : "left-0 bg-red-side",
               timer?.thinking && "animate-pulse",
               timer?.side === undefined && "bg-primary",
+              low && "animate-tick-glow bg-bad motion-reduce:animate-none",
             )}
             style={{ width: `${frac * 100}%` }}
           />
@@ -826,21 +877,27 @@ export function PickStrip(props: {
               off-role
             </span>
           )}
+          {slot.picking && human && <Countdown seconds={timer!.left} className="text-7xl" />}
           {slot.picking && (
             <span
               className={cn(
-                "absolute inset-x-1 bottom-2 rounded bg-black/70 py-0.5 text-center text-xs font-semibold tracking-wider uppercase",
-                sideText(side),
+                "absolute inset-x-1 bottom-2 rounded bg-black/70 px-1 py-0.5 text-center text-xs font-semibold tracking-wider uppercase",
+                critical ? "text-bad" : sideText(side),
               )}
             >
-              Selecting…
+              {critical ? autoLock : "Selecting…"}
             </span>
           )}
         </>
       );
       const cls = cn(
         "relative h-[clamp(140px,21vh,250px)] min-w-0 overflow-hidden border-x border-black/40 bg-muted/30 text-left",
-        slot.picking && (side === "blue" ? "animate-pulse ring-2 ring-blue-side ring-inset" : "animate-pulse ring-2 ring-red-side ring-inset"),
+        slot.picking &&
+          (human
+            ? "ring-4 ring-bad ring-inset" // steady red ring; the countdown carries the motion
+            : side === "blue"
+              ? "animate-pulse ring-2 ring-blue-side ring-inset"
+              : "animate-pulse ring-2 ring-red-side ring-inset"),
         clickable && "cursor-pointer transition hover:brightness-125 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
         selected && "ring-4 ring-primary ring-inset",
       );
@@ -861,7 +918,7 @@ export function PickStrip(props: {
     <div className="overflow-hidden rounded-xl border bg-card">
       <div className="grid grid-cols-[minmax(0,1fr)_clamp(130px,12vw,190px)_minmax(0,1fr)]">
         {half("blue")}
-        <div className="h-1.5 bg-border/60" />
+        <div className={cn("bg-border/60 transition-[height]", low ? "h-2.5" : "h-1.5")} />
         {half("red")}
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)_clamp(130px,12vw,190px)_minmax(0,1fr)]">
@@ -881,11 +938,13 @@ export function PickStrip(props: {
               <div className="mt-1 grid justify-items-center gap-0.5">
                 <div className="flex items-center gap-1 text-2xl font-bold tabular-nums">
                   {timer.side && <Caret className={cn("size-5", sideText(timer.side))} />}
-                  <span className={cn(timer.left <= 5 && !timer.thinking && "text-bad")}>
+                  <span className={cn(low && "text-bad")}>
                     {timer.thinking ? "…" : `0:${String(Math.max(0, timer.left)).padStart(2, "0")}`}
                   </span>
                 </div>
-                <div className="max-w-full truncate text-[0.65rem] text-muted-foreground">{timer.note}</div>
+                <div className={cn("max-w-full truncate text-[0.65rem]", critical ? "font-semibold text-bad" : "text-muted-foreground")}>
+                  {critical ? autoLock : timer.note}
+                </div>
               </div>
             )}
           </div>
@@ -893,6 +952,23 @@ export function PickStrip(props: {
         <div className="grid grid-cols-5">{cards("red")}</div>
       </div>
     </div>
+  );
+}
+
+/** Big seconds-left number over the active slot; re-keyed each second so it pops in time. */
+function Countdown(props: { seconds: number; className?: string }) {
+  return (
+    <span aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center">
+      <span
+        key={props.seconds}
+        className={cn(
+          "animate-countdown-pop font-heading font-black text-bad tabular-nums [text-shadow:0_2px_12px_rgb(0_0_0/0.9)] motion-reduce:animate-none",
+          props.className,
+        )}
+      >
+        {props.seconds}
+      </span>
+    </span>
   );
 }
 
@@ -952,41 +1028,164 @@ const SCORE_PARTS: { key: keyof ScoreBreakdown; label: string }[] = [
   { key: "teamHistory", label: "Team history" },
 ];
 
-function LiveScore(props: { score: ScoreBreakdown; pro: boolean }) {
+const sidePts = (wr: number) => (wr - 0.5) * 100;
+const pctText = (wr: number) => `${(wr * 100).toFixed(1)}%`;
+const signed = (n: number) => `${n > 0 ? "+" : ""}${n.toFixed(1)}`;
+
+interface ScoreLine {
+  text: string;
+  pts: number;
+}
+
+/**
+ * What each live-score part means, how it's worked out (mirrors scoreTeam in @draft-vs/shared),
+ * and the picks behind the current number.
+ */
+function explainScore(idx: StatsIndex, d: DraftState, side: Side, team?: string): Record<keyof ScoreBreakdown, { about: string; how: string; lines: ScoreLine[]; empty: string }> {
+  const mine = d.teams[side];
+  const theirs = d.teams[side === "blue" ? "red" : "blue"];
+  const picked = LANES.flatMap((l) => (mine.picks[l] ? [[l, mine.picks[l]!] as [Lane, ChampId]] : []));
+  const teamName = team ? idx.teamName(team) : undefined;
+
+  const strength = picked.map(([lane, c]) => {
+    const wr = team ? idx.teamWinRate(team, c, lane) : idx.winRate(c, lane);
+    const off = idx.roleGames(c, lane) < W.offRoleMinGames;
+    return {
+      text: `${idx.name(c)} (${lane}) ${pctText(wr)}${off ? `, off-role −${W.offRolePenalty}` : ""}`,
+      pts: (sidePts(wr) - (off ? W.offRolePenalty : 0)) * W.champStrength,
+    };
+  });
+  const matchups = picked.flatMap(([lane, c]) => {
+    const foe = theirs.picks[lane];
+    if (!foe) return [];
+    const m = idx.laneMatchup(lane, c, foe);
+    return [{ text: `${idx.name(c)} vs ${idx.name(foe)} (${lane}) ${pctText(m.wr)} · ${Math.round(m.games)} games`, pts: sidePts(m.wr) * W.laneMatchups }];
+  });
+  const synergy: ScoreLine[] = [];
+  for (let i = 0; i < picked.length; i++)
+    for (let j = i + 1; j < picked.length; j++) {
+      const a = picked[i]![1];
+      const b = picked[j]![1];
+      const p = idx.synergyOf(a, b);
+      synergy.push({ text: `${idx.name(a)} + ${idx.name(b)} ${pctText(p.wr)} · ${Math.round(p.games)} games`, pts: sidePts(p.wr) * W.synergy });
+    }
+  const history = team
+    ? LANES.flatMap((l) => {
+        const c = theirs.picks[l];
+        if (!c) return [];
+        const r = idx.teamRecord(team, c);
+        return [{ text: `vs ${idx.name(c)}: ${pctText(idx.teamVsRate(team, c))} (${r.vsWins}–${r.vsGames - r.vsWins})`, pts: sidePts(idx.teamVsRate(team, c)) * W.teamHistory }];
+      })
+    : [];
+  const sideVal = (side === "blue" ? 1 : -1) * sidePts(idx.sideWr) * W.side * 0.5;
+  const byImpact = (xs: ScoreLine[]) => [...xs].sort((a, b) => Math.abs(b.pts) - Math.abs(a.pts)).slice(0, 5);
+
+  return {
+    champStrength: {
+      about: teamName
+        ? `How well ${teamName} does on each of these champions in their lane. Comfort picks the team wins with score higher.`
+        : "How strong each of your champions is in its lane on this patch.",
+      how: `Each pick adds (win rate − 50%) × 100.${teamName ? " The team's own record is pulled toward the general win rate, so a few games don't swing it much." : ""} A champion rarely played in its lane loses ${W.offRolePenalty}.`,
+      lines: byImpact(strength),
+      empty: "No picks yet.",
+    },
+    laneMatchups: {
+      about: "How your champion does against the enemy champion in the same lane.",
+      how: "Each lane where both teams have picked adds (your win rate in that matchup − 50%) × 100. Matchups with few games are pulled toward 50%.",
+      lines: byImpact(matchups),
+      empty: "Counts once both teams have a champion in the same lane.",
+    },
+    synergy: {
+      about: "How well your champions win together.",
+      how: `Every pair of your champions adds (their win rate as duo − 50%) × 100 × ${W.synergy}. Rare duos are pulled toward 50%.`,
+      lines: byImpact(synergy),
+      empty: "Counts from your second pick.",
+    },
+    side: {
+      about: `Blue side wins ${pctText(idx.sideWr)} of games in this data.`,
+      how: "Half of the blue-side edge goes to blue and the same amount comes off red. It's fixed for the whole draft.",
+      lines: [{ text: `${side === "blue" ? "Blue" : "Red"} side`, pts: sideVal }],
+      empty: "",
+    },
+    teamHistory: {
+      about: `${teamName ?? "Your team"}'s record when the opponent played each of these champions.`,
+      how: `Each enemy pick adds (your win rate against it − 50%) × 100 × ${W.teamHistory}, pulled toward 50% when there are few games.`,
+      lines: byImpact(history),
+      empty: "Counts once the enemy picks.",
+    },
+    total: { about: "", how: "", lines: [], empty: "" },
+  };
+}
+
+function LiveScore(props: { score: ScoreBreakdown; pro: boolean; idx: StatsIndex; draft: DraftState; side: Side; team?: string }) {
   const parts = SCORE_PARTS.filter((p) => props.pro || p.key !== "teamHistory");
+  const info = explainScore(props.idx, props.draft, props.side, props.team);
+  // Open toward the board, away from the screen edge.
+  const tipSide = props.side === "blue" ? "right" : "left";
   return (
     <section className="grid gap-1.5">
-      <h3 className="text-[0.65rem] font-semibold tracking-wider text-muted-foreground uppercase">
-        Live score · <span className="text-foreground tabular-nums">{props.score.total.toFixed(1)}</span>
-      </h3>
+      <Tooltip delayDuration={1000}>
+        <TooltipTrigger asChild>
+          <h3 tabIndex={0} className="w-fit cursor-help text-[0.65rem] font-semibold tracking-wider text-muted-foreground uppercase">
+            Live score · <span className="text-foreground tabular-nums">{props.score.total.toFixed(1)}</span>
+          </h3>
+        </TooltipTrigger>
+        <TooltipContent side={tipSide} className="grid max-w-72 gap-1 text-left">
+          <b>Live draft score</b>
+          <span>Starts at 50 and adds the parts below. It updates with every pick; lanes are a best guess until the trading phase.</span>
+          <span className="opacity-70">
+            Compare it with the other team: a 20-point lead is about a 73% win chance. Most parts stay near 0 early because win rates with few games are pulled toward 50%.
+          </span>
+        </TooltipContent>
+      </Tooltip>
       {parts.map((p) => {
         const v = props.score[p.key];
         const w = Math.min(50, (Math.abs(v) / 20) * 50);
+        const x = info[p.key];
         return (
-          <div key={p.key} className="flex items-center gap-2 text-xs">
-            <span className="w-20 shrink-0 text-muted-foreground">{p.label}</span>
-            <span className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-              <span className="absolute inset-y-0 left-1/2 w-px bg-border" />
-              <span
-                className={cn("absolute inset-y-0 transition-all duration-500", v >= 0 ? "left-1/2 bg-good" : "right-1/2 bg-bad")}
-                style={{ width: `${w}%` }}
-              />
-            </span>
-            <span className={cn("w-9 shrink-0 text-right tabular-nums", v > 0 ? "text-good" : v < 0 ? "text-bad" : "text-muted-foreground")}>
-              {v > 0 ? "+" : ""}
-              {v.toFixed(1)}
-            </span>
-          </div>
+          <Tooltip key={p.key} delayDuration={1000}>
+            <TooltipTrigger asChild>
+              <div tabIndex={0} className="-mx-1 flex cursor-help items-center gap-2 rounded px-1 text-xs hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none">
+                <span className="w-20 shrink-0 text-muted-foreground">{p.label}</span>
+                <span className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                  <span className="absolute inset-y-0 left-1/2 w-px bg-border" />
+                  <span
+                    className={cn("absolute inset-y-0 transition-all duration-500", v >= 0 ? "left-1/2 bg-good" : "right-1/2 bg-bad")}
+                    style={{ width: `${w}%` }}
+                  />
+                </span>
+                <span className={cn("w-9 shrink-0 text-right tabular-nums", v > 0 ? "text-good" : v < 0 ? "text-bad" : "text-muted-foreground")}>
+                  {v > 0 ? "+" : ""}
+                  {v.toFixed(1)}
+                </span>
+              </div>
+            </TooltipTrigger>
+            <TooltipContent side={tipSide} className="grid max-w-80 gap-1.5 text-left">
+              <b>
+                {p.label} · {signed(v)}
+              </b>
+              <span>{x.about}</span>
+              <span className="opacity-70">{x.how}</span>
+              {x.lines.length ? (
+                <span className="grid gap-0.5 border-t border-current/20 pt-1.5">
+                  {x.lines.map((l) => (
+                    <span key={l.text} className="flex justify-between gap-3 tabular-nums">
+                      <span className="min-w-0 truncate">{l.text}</span>
+                      <span className={cn("shrink-0 font-semibold", l.pts > 0.05 ? "text-green-700" : l.pts < -0.05 ? "text-red-600" : "opacity-70")}>{signed(l.pts)}</span>
+                    </span>
+                  ))}
+                </span>
+              ) : (
+                x.empty && <span className="border-t border-current/20 pt-1.5 italic">{x.empty}</span>
+              )}
+            </TooltipContent>
+          </Tooltip>
         );
       })}
     </section>
   );
 }
 
-/**
- * Scouting panel for one team. Read from the point of view of whoever is drafting (the viewer):
- * their own panel helps them pick; the other panel shows what to ban or counter.
- */
 function ScoutPanel(props: {
   side: Side;
   draft: DraftState;
@@ -1041,7 +1240,10 @@ function ScoutPanel(props: {
         );
     }
   }
-  if (mine || props.trade) blocks.push(<LiveScore key="live" score={props.live[side]} pro={pro} />);
+  if (mine || props.trade)
+    blocks.push(
+      <LiveScore key="live" score={props.live[side]} pro={pro} idx={idx} draft={props.draft} side={side} team={props.teamIds?.[side]} />,
+    );
 
   return (
     <aside

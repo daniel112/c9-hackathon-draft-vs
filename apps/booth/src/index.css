@@ -143,3 +143,24 @@
         to { transform: translateX(-50%); }
     }
 }
+
+/* Draft: low-time warning (10 s or less). Each animation restarts every second (keyed on the
+   seconds left), so it beats with the countdown. Reduced motion keeps the colours, drops the motion. */
+@theme {
+    --animate-countdown-pop: countdown-pop 1s ease-out both;
+    --animate-tick-glow: tick-glow 1s ease-out both;
+    --animate-edge-beat: edge-beat 1s ease-out both;
+    @keyframes countdown-pop {
+        0% { transform: scale(1.7); opacity: 0; }
+        18% { transform: scale(1); opacity: 1; }
+        100% { transform: scale(0.92); opacity: 0.35; }
+    }
+    @keyframes tick-glow {
+        0% { box-shadow: 0 0 18px 4px var(--bad); filter: brightness(1.5); }
+        100% { box-shadow: 0 0 0 0 transparent; filter: brightness(1); }
+    }
+    @keyframes edge-beat {
+        0% { opacity: 1; }
+        100% { opacity: 0.45; }
+    }
+}
