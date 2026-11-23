@@ -693,7 +693,7 @@ function TopBars(props: {
 }
 
 /** Bans above the pick strip: 3 · gap · 2 per side (ban phase 1, ban phase 2), red mirrored. */
-function BanRow(props: { draft: DraftState; idx: StatsIndex; banningSide?: Side; hover?: ChampId }) {
+export function BanRow(props: { draft: DraftState; idx: StatsIndex; banningSide?: Side; hover?: ChampId }) {
   const group = (side: Side) => {
     const t = props.draft.teams[side];
     const slot = (i: number) => {
@@ -750,7 +750,7 @@ function BanRow(props: { draft: DraftState; idx: StatsIndex; banningSide?: Side;
 }
 
 /** The bottom strip: five portrait pick cards per team around a centre block, with the timer bar on top. */
-function PickStrip(props: {
+export function PickStrip(props: {
   draft: DraftState;
   idx: StatsIndex;
   showLanes: boolean;
