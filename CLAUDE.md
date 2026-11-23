@@ -125,3 +125,17 @@ Full explanation for humans: [docs/data.md](docs/data.md). Keep it in sync when 
 - Key champions by GRID `character_id`; names/tags live in a lookup.
 - All randomness goes through the seeded RNG in `shared/rng.ts` so any game can be replayed from its seed.
 - Leaderboard writes are wrapped in try/catch; the game must still work if IndexedDB is unavailable.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues on `daniel112/c9-hackathon-draft-vs` (use the `gh` CLI). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root (created lazily). See `docs/agents/domain.md`.
