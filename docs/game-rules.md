@@ -41,6 +41,8 @@ Pro draft order, 20 steps, 30 seconds per human turn.
 
 **Layout (broadcast style).** Team bars across the top (logo and name; blue left, red right). The champion pool is in the middle, with a scouting panel on each side. Bans sit in a row above the pick strip, split **3 · 2** per team (ban phase 1 and ban phase 2; red mirrored). The bottom strip holds five portrait pick cards per team around a centre block with the phase, both draft scores and the countdown (an arrow points at the team on the clock). A timer bar along the top of the strip drains toward the centre on the acting team's half.
 
+**Low time.** At **10 seconds** left the timer bar turns red, thickens and beats once a second (on any timer, including the trading phase). On a human's turn a large countdown also pops up over the slot being picked or banned. At **5 seconds** the screen edges glow red, getting stronger each second, and the slot and centre panel say what happens at 0: "Auto-locks [champion] in N" or "Random pick in N". The AI's turns only get the red bar. With reduced motion turned on, the colours stay and the animation stops.
+
 **Scouting panels** are read from the point of view of whoever is drafting:
 
 | Phase | Your panel | Opponent's panel |
@@ -48,6 +50,8 @@ Pro draft order, 20 steps, 30 seconds per human turn.
 | Bans | Your comfort picks (to protect), live score | Their comfort picks (to ban) |
 | Picks | Best partners for your picks, live score | Struggles against, answers to their picks |
 | Trading | Live score | Live score |
+
+Hover the live score or any of its rows for about a second to see what that part means, how it's calculated, and which picks produce the current number (for example each duo's win rate under Synergy).
 
 Comfort picks are the team's most-played champions with its record; "struggles against" are champions the team has a losing record against (3+ games); best partners use duo win rates with your picks; answers use lane matchups against each enemy pick in its usual role. In solo queue (no teams), comfort picks become "Most banned" and struggles become "Strongest now". Click any row to hover that champion. Panels show on wide screens (1280 px and up).
 
