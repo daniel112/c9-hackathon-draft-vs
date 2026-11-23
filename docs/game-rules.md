@@ -14,9 +14,12 @@ A split screen: splash art, the logo and a big **PLAY** button on the left (on s
    | **Easy** ("Full help") | yes | yes | yes | yes |
    | **Normal** ("Some help") | yes | yes | no | yes |
    | **Hard** ("No help") | yes | no | no | no: shown as "? vs ?", revealed on the result screen |
-   | **Friend** | no | yes | yes | yes |
+   | **Friend**, helpers on (default) | no | yes | yes | yes |
+   | **Friend**, helpers off | no | partners only | no | yes |
 
-   Champion cards (win rate, pick rate, matchup hints, team records) look the same on every level.
+   Champion cards (win rate, pick rate, matchup hints, team records) look the same on every level, except vs Friend with helpers off.
+
+   **Draft helpers (vs Friend only).** An on/off switch under Opponent, on by default and remembered for the next game. Off hides the ban suggestions (Suggested bans, "Their comfort picks · ban these", Most banned) and the counter-pick info (▲/▼ matchup hints on cards, Answers to their picks, Struggles against, Strongest now). Best partners (synergy with your picks), "Your comfort picks · protect" and the live score stay.
 3. **Mode:**
    - **Pro** uses pro matches from LCK, LEC, LTA and LCS (GRID data): the pro meta, comfort and flex picks.
    - **Solo queue** uses Ranked Solo/Duo games played by Diamond+ players (Riot API): what wins in high-elo ranked. It's only selectable when solo queue stats have been built on the machine (`npm run crawl-soloq`, then `npm run stats-soloq`).
@@ -51,7 +54,7 @@ Pro draft order, 20 steps, 30 seconds per human turn.
 | Picks | Best partners for your picks, live score | Struggles against, answers to their picks |
 | Trading | Live score | Live score |
 
-Hover the live score or any of its rows for about a second to see what that part means, how it's calculated, and which picks produce the current number (for example each duo's win rate under Synergy).
+Hover the live score or any of its rows for about a second to see what that part means, how it's calculated, and which picks produce the current number (for example each duo's win rate under Synergy). The result screen's Draft scores table works the same way: hover a row name for what it means, a team's number for that team's picks, and "win chance" for how the scores turn into a percentage.
 
 Comfort picks are the team's most-played champions with its record; "struggles against" are champions the team has a losing record against (3+ games); best partners use duo win rates with your picks; answers use lane matchups against each enemy pick in its usual role. In solo queue (no teams), comfort picks become "Most banned" and struggles become "Strongest now". Click any row to hover that champion. Panels show on wide screens (1280 px and up).
 

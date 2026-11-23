@@ -69,14 +69,18 @@ interface Assist {
   liveScore: boolean;
   /** scouting panels beside the champion list */
   scoutPanels: boolean;
+  /** counter-pick info: matchup arrows on cards, "Answers to their picks", "Struggles against", ban targets */
+  counters: boolean;
 }
 export const ASSIST: Record<Session["mode"], Assist> = {
-  easy: { scoutingPeriod: true, suggestions: true, liveScore: true, scoutPanels: true },
-  normal: { scoutingPeriod: true, suggestions: false, liveScore: true, scoutPanels: true },
+  easy: { scoutingPeriod: true, suggestions: true, liveScore: true, scoutPanels: true, counters: true },
+  normal: { scoutingPeriod: true, suggestions: false, liveScore: true, scoutPanels: true, counters: true },
   // Hard still gets the pre-draft report, so you know who you're facing; nothing after that.
-  hard: { scoutingPeriod: true, suggestions: false, liveScore: false, scoutPanels: false },
-  local: { scoutingPeriod: false, suggestions: true, liveScore: true, scoutPanels: true },
+  hard: { scoutingPeriod: true, suggestions: false, liveScore: false, scoutPanels: false, counters: true },
+  local: { scoutingPeriod: false, suggestions: true, liveScore: true, scoutPanels: true, counters: true },
 };
+/** vs Friend with draft helpers off: synergy picks and the live score only. */
+const LOCAL_NO_HELPERS: Assist = { ...ASSIST.local, suggestions: false, counters: false };
 const AI_DELAY_MS = 900;
 const OFF_ROLE_GAMES = 10;
 
@@ -114,7 +118,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
    * Easy + Pro draft only: a scouting period before the draft, with no clock, so new players can
    * read both teams' reports. START DRAFT (or Enter) ends it.
    */
-  const assist = ASSIST[session.mode];
+  const assist = session.mode === "local" && session.helpers === false ? LOCAL_NO_HELPERS : ASSIST[session.mode];
   const [scouting, setScouting] = useState(assist.scoutingPeriod && session.source === "pro" && !!session.teamIds);
   /** Pro draft vs AI: a full-screen "your team VS ???" cinematic first; the opponent roulette lands on the real one. */
   const [intro, setIntro] = useState(session.source === "pro" && session.mode !== "local" && !!session.teamIds);
@@ -288,7 +292,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
 
   /** Hint for the current picker: matchup vs an enemy already picked for this champion's usual role. */
   const hint = (c: ChampId) => {
-    if (!step || step.type !== "pick") return null;
+    if (!assist.counters || !step || step.type !== "pick") return null;
     const l = idx.bestLane(c, open);
     const opp = l ? enemyPicks[l] : undefined;
     if (!l || !opp) return null;
@@ -322,6 +326,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
     trade: !!trade,
     step,
     viewer: actingSide,
+    counters: assist.counters,
     teamIds: session.teamIds,
     names: session.nicknames,
     onChampion: (c: ChampId) => humanTurn && !draft.taken.includes(c) && setHovered(c),
@@ -462,9 +467,11 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
               <span>
                 <b className="text-foreground">Picked</b> share of {gamesWord} it was picked in
               </span>
-              <span>
-                <span className="text-good">▲</span>/<span className="text-bad">▼</span> good / bad matchup vs the enemy in its usual role
-              </span>
+              {assist.counters && (
+                <span>
+                  <span className="text-good">▲</span>/<span className="text-bad">▼</span> good / bad matchup vs the enemy in its usual role
+                </span>
+              )}
               {viewTeam && (
                 <span>
                   <Star className={cn("inline size-3 fill-current", starColor)} /> {viewTeamName}'s record with it
@@ -1041,7 +1048,7 @@ interface ScoreLine {
  * What each live-score part means, how it's worked out (mirrors scoreTeam in @draft-vs/shared),
  * and the picks behind the current number.
  */
-function explainScore(idx: StatsIndex, d: DraftState, side: Side, team?: string): Record<keyof ScoreBreakdown, { about: string; how: string; lines: ScoreLine[]; empty: string }> {
+export function explainScore(idx: StatsIndex, d: DraftState, side: Side, team?: string): Record<keyof ScoreBreakdown, { about: string; how: string; lines: ScoreLine[]; empty: string }> {
   const mine = d.teams[side];
   const theirs = d.teams[side === "blue" ? "red" : "blue"];
   const picked = LANES.flatMap((l) => (mine.picks[l] ? [[l, mine.picks[l]!] as [Lane, ChampId]] : []));
@@ -1117,6 +1124,50 @@ function explainScore(idx: StatsIndex, d: DraftState, side: Side, team?: string)
   };
 }
 
+export type ScoreExplanation = ReturnType<typeof explainScore>[keyof ScoreBreakdown];
+
+/** Tooltip body for one score part: what it means, how it's worked out, and the picks behind it. */
+export function ScorePartTip(props: { label: string; value: number; info: ScoreExplanation; who?: string }) {
+  const x = props.info;
+  return (
+    <>
+      <b>
+        {props.label}
+        {props.who ? ` · ${props.who}` : ""} · {signed(props.value)}
+      </b>
+      <span>{x.about}</span>
+      <span className="opacity-70">{x.how}</span>
+      {x.lines.length ? (
+        <span className="grid gap-0.5 border-t border-current/20 pt-1.5">
+          {x.lines.map((l) => (
+            <span key={l.text} className="flex justify-between gap-3 tabular-nums">
+              <span className="min-w-0 truncate">{l.text}</span>
+              <span className={cn("shrink-0 font-semibold", l.pts > 0.05 ? "text-green-700" : l.pts < -0.05 ? "text-red-600" : "opacity-70")}>{signed(l.pts)}</span>
+            </span>
+          ))}
+        </span>
+      ) : (
+        x.empty && <span className="border-t border-current/20 pt-1.5 italic">{x.empty}</span>
+      )}
+    </>
+  );
+}
+
+/** Tooltip body for the draft score total. */
+export function TotalTip(props: { live?: boolean }) {
+  return (
+    <>
+      <b>{props.live ? "Live draft score" : "Draft score"}</b>
+      <span>
+        Starts at 50 and adds the parts{props.live ? " below. It updates with every pick; lanes are a best guess until the trading phase." : " above."}
+      </span>
+      <span className="opacity-70">
+        Compare it with the other team: a 20-point lead is about a 73% win chance. Win rates with few games are pulled toward 50%, so parts with little data stay near 0.
+      </span>
+    </>
+  );
+}
+
 function LiveScore(props: { score: ScoreBreakdown; pro: boolean; idx: StatsIndex; draft: DraftState; side: Side; team?: string }) {
   const parts = SCORE_PARTS.filter((p) => props.pro || p.key !== "teamHistory");
   const info = explainScore(props.idx, props.draft, props.side, props.team);
@@ -1131,11 +1182,7 @@ function LiveScore(props: { score: ScoreBreakdown; pro: boolean; idx: StatsIndex
           </h3>
         </TooltipTrigger>
         <TooltipContent side={tipSide} className="grid max-w-72 gap-1 text-left">
-          <b>Live draft score</b>
-          <span>Starts at 50 and adds the parts below. It updates with every pick; lanes are a best guess until the trading phase.</span>
-          <span className="opacity-70">
-            Compare it with the other team: a 20-point lead is about a 73% win chance. Most parts stay near 0 early because win rates with few games are pulled toward 50%.
-          </span>
+          <TotalTip live />
         </TooltipContent>
       </Tooltip>
       {parts.map((p) => {
@@ -1161,23 +1208,7 @@ function LiveScore(props: { score: ScoreBreakdown; pro: boolean; idx: StatsIndex
               </div>
             </TooltipTrigger>
             <TooltipContent side={tipSide} className="grid max-w-80 gap-1.5 text-left">
-              <b>
-                {p.label} · {signed(v)}
-              </b>
-              <span>{x.about}</span>
-              <span className="opacity-70">{x.how}</span>
-              {x.lines.length ? (
-                <span className="grid gap-0.5 border-t border-current/20 pt-1.5">
-                  {x.lines.map((l) => (
-                    <span key={l.text} className="flex justify-between gap-3 tabular-nums">
-                      <span className="min-w-0 truncate">{l.text}</span>
-                      <span className={cn("shrink-0 font-semibold", l.pts > 0.05 ? "text-green-700" : l.pts < -0.05 ? "text-red-600" : "opacity-70")}>{signed(l.pts)}</span>
-                    </span>
-                  ))}
-                </span>
-              ) : (
-                x.empty && <span className="border-t border-current/20 pt-1.5 italic">{x.empty}</span>
-              )}
+              <ScorePartTip label={p.label} value={v} info={x} />
             </TooltipContent>
           </Tooltip>
         );
@@ -1194,6 +1225,8 @@ function ScoutPanel(props: {
   trade: boolean;
   step: ReturnType<typeof currentStep>;
   viewer: Side;
+  /** off: no ban targets or counter picks (vs Friend with helpers off); partners and live score stay */
+  counters: boolean;
   teamIds?: Partial<Record<Side, string>>;
   names: Record<Side, string>;
   onChampion: (c: ChampId) => void;
@@ -1212,12 +1245,14 @@ function ScoutPanel(props: {
 
   if (!props.trade && props.step) {
     if (banPhase) {
-      if (pro) list("comfort", mine ? "Your comfort picks" : "Their comfort picks", comfortPicks(idx, draft, team!, 5, side), "No games in the data.", mine ? "protect" : "ban these");
+      if (!mine && !props.counters) {
+        // helpers off: no ban targets
+      } else if (pro) list("comfort", mine ? "Your comfort picks" : "Their comfort picks", comfortPicks(idx, draft, team!, 5, side), "No games in the data.", mine ? "protect" : "ban these");
       else if (!mine) list("banned", "Most banned", mostBanned(idx, draft), "No ban data.", "this patch");
     } else if (mine) {
       const first = draft.teams[side].order[0];
       list("partners", "Best partners", bestPartners(idx, draft, side), "Pick a champion to see who pairs well.", first ? `with ${draft.teams[side].order.map((c) => idx.name(c)).slice(-2).join(", ")}` : undefined);
-    } else {
+    } else if (props.counters) {
       if (pro) list("struggles", "Struggles against", strugglesAgainst(idx, draft, team!), "No clear weak spots in the data.");
       else list("strong", "Strongest now", strongestNow(idx, draft), "Not enough games.", "this patch");
       const groups = answersTo(idx, draft, props.viewer);

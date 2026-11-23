@@ -18,7 +18,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn } from "@/lib/utils";
 import type { Session } from "../App";
 import { saveEntry } from "../lib/leaderboard";
-import { sideText } from "./Draft";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { explainScore, ScorePartTip, sideText, TotalTip } from "./Draft";
 import { ChampionIcon } from "../components/ChampionIcon";
 import { TeamLogo } from "../components/TeamLogo";
 import { Minimap } from "../components/Minimap";
@@ -35,6 +36,9 @@ const ROWS: { key: keyof ScoreBreakdown; label: string }[] = [
   { key: "teamHistory", label: "Team history" },
   { key: "total", label: "Draft score" },
 ];
+
+/** Hover/focus target for the score explainers. */
+const TIP_TARGET = "cursor-help rounded px-1 hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none";
 
 export function Result(props: {
   session: Session;
@@ -128,6 +132,13 @@ export function Result(props: {
   const draftWinner: Side = result.blue.total >= result.red.total ? "blue" : "red";
   const fmt = (n: number, key: keyof ScoreBreakdown) => (key === "total" ? n.toFixed(1) : `${n >= 0 ? "+" : ""}${n.toFixed(1)}`);
   const bluePct = Math.round(result.blueWinChance * 100);
+  const explain = useMemo(
+    () => ({
+      blue: explainScore(idx, draft, "blue", session.teamIds?.blue),
+      red: explainScore(idx, draft, "red", session.teamIds?.red),
+    }),
+    [idx, draft, session.teamIds],
+  );
 
   return (
     <div className="grid gap-5">
@@ -178,20 +189,78 @@ export function Result(props: {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {ROWS.filter((r) => r.key !== "teamHistory" || session.teamIds).map((r) => (
-                  <TableRow key={r.key} className={cn(r.key === "total" && "text-lg font-bold hover:bg-transparent")}>
-                    <TableCell>{r.label}</TableCell>
-                    <TableCell className="text-right tabular-nums">{fmt(result.blue[r.key], r.key)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{fmt(result.red[r.key], r.key)}</TableCell>
-                  </TableRow>
-                ))}
+                {ROWS.filter((r) => r.key !== "teamHistory" || session.teamIds).map((r) => {
+                  // Hover (about a second) a row name for what it means, or a team's number for that team's picks.
+                  const cell = (side: Side) => (
+                    <TableCell className="text-right tabular-nums">
+                      <Tooltip delayDuration={1000}>
+                        <TooltipTrigger asChild>
+                          <span tabIndex={0} className={TIP_TARGET}>
+                            {fmt(result[side][r.key], r.key)}
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent side={side === "blue" ? "top" : "left"} className="grid max-w-80 gap-1.5 text-left">
+                          {r.key === "total" ? (
+                            <TotalTip />
+                          ) : (
+                            <ScorePartTip label={r.label} value={result[side][r.key]} info={explain[side][r.key]} who={session.nicknames[side]} />
+                          )}
+                        </TooltipContent>
+                      </Tooltip>
+                    </TableCell>
+                  );
+                  return (
+                    <TableRow key={r.key} className={cn(r.key === "total" && "text-lg font-bold hover:bg-transparent")}>
+                      <TableCell>
+                        <Tooltip delayDuration={1000}>
+                          <TooltipTrigger asChild>
+                            <span tabIndex={0} className={cn(TIP_TARGET, "-mx-1")}>
+                              {r.label}
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent side="right" className="grid max-w-72 gap-1 text-left">
+                            {r.key === "total" ? (
+                              <TotalTip />
+                            ) : (
+                              <>
+                                <b>{r.label}</b>
+                                <span>{explain.blue[r.key].about}</span>
+                                <span className="opacity-70">{explain.blue[r.key].how}</span>
+                                <span className="italic opacity-70">Hover a team's number for its picks.</span>
+                              </>
+                            )}
+                          </TooltipContent>
+                        </Tooltip>
+                      </TableCell>
+                      {cell("blue")}
+                      {cell("red")}
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
 
             <div className="grid gap-1.5">
               <div className="flex justify-between text-sm font-semibold tabular-nums">
                 <span className="text-blue-side">{bluePct}%</span>
-                <span className="text-muted-foreground">win chance</span>
+                <Tooltip delayDuration={1000}>
+                  <TooltipTrigger asChild>
+                    <span tabIndex={0} className={cn(TIP_TARGET, "text-muted-foreground")}>
+                      win chance
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" className="grid max-w-72 gap-1 text-left">
+                    <b>Win chance</b>
+                    <span>
+                      From the gap between the two draft scores ({result.blue.total.toFixed(1)} vs {result.red.total.toFixed(1)}, a{" "}
+                      {Math.abs(result.blue.total - result.red.total).toFixed(1)}-point gap).
+                    </span>
+                    <span className="opacity-70">
+                      Equal scores are 50/50; a 20-point lead is about 73%, and the curve flattens so no draft is a sure win. The simulated game
+                      uses this chance.
+                    </span>
+                  </TooltipContent>
+                </Tooltip>
                 <span className="text-red-side">{100 - bluePct}%</span>
               </div>
               <div className="h-3 overflow-hidden rounded-full bg-red-side">
