@@ -18,7 +18,7 @@ export interface Session {
   playerSide: Side;
   /** Pro draft (GRID) or solo queue draft (Riot API) */
   source: DataSource;
-  /** Pro draft: the pro team each side plays as (player 1's choice vs a random team) */
+  /** Pro draft: the pro team each side plays as (player 1's choice vs a random team, or player 2's choice vs Friend) */
   teamIds?: Partial<Record<Side, string>>;
   patch: string;
   seed: number;
@@ -109,7 +109,8 @@ export function App() {
     const coin: Side = rng.next() < 0.5 ? "blue" : "red";
     const playerSide: Side = choice.side === "random" ? coin : choice.side;
     const otherSide: Side = playerSide === "blue" ? "red" : "blue";
-    // Pro draft: you play as your chosen team (Cloud9 by default) against a random pro team.
+    // Pro draft: you play as your chosen team (Cloud9 by default) against a random pro team
+    // (vs Friend: player 2's chosen team, if they picked one).
     let teamIds: Session["teamIds"];
     let nicknames = choice.nicknames;
     if (source === "pro") {
@@ -117,7 +118,10 @@ export function App() {
       const mine = choice.team && teams.some((t) => t.id === choice.team) ? choice.team : defaultTeam(data);
       const others = teams.filter((t) => t.id !== mine);
       if (mine && others.length) {
-        const opponent = rng.pick(others);
+        // Always roll (keeps the seed sequence the same); vs Friend, player 2's chosen team wins over it.
+        const rolled = rng.pick(others);
+        const chosen = choice.mode === "local" ? others.find((t) => t.id === choice.team2) : undefined;
+        const opponent = chosen ?? rolled;
         teamIds = { [playerSide]: mine, [otherSide]: opponent.id };
         if (choice.mode !== "local") nicknames = { ...nicknames, red: opponent.name };
       }

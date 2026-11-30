@@ -91,7 +91,7 @@ Riot's policies require a registered app (personal or production key) before thi
 
 ## How a game works
 
-Ban and pick in pro draft order (no lanes during the draft), then a 60-second trading phase to swap champions between lanes, then the result. Full rules: [docs/game-rules.md](docs/game-rules.md).
+Ban and pick in pro draft order (no lanes during the draft). In a pro draft vs a friend, each player can pick their pro team (Player 2 can leave it on random). Then a 60-second trading phase to swap champions between lanes, then the result. Full rules: [docs/game-rules.md](docs/game-rules.md).
 
 ## How the stats work
 

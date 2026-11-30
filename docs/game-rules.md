@@ -25,7 +25,8 @@ A split screen: splash art, the logo and a big **PLAY** button on the left (on s
    - **Solo queue** uses Ranked Solo/Duo games played by Diamond+ players (Riot API): what wins in high-elo ranked. It's only selectable when solo queue stats have been built on the machine (`npm run crawl-soloq`, then `npm run stats-soloq`).
    - Win rates, matchups, the role filter and the AI all use the chosen data. Each has its own leaderboard, because the scores come from different games.
 4. **Team and side:**
-   - **Team (Pro only):** you play as a pro team, **Cloud9 by default** (any team with at least 30 games can be chosen), against a **random pro team** picked each game (shown as "?" until you press PLAY). In vs AI, the AI is that team; in vs Friend, Player 2 is.
+   - **Team (Pro only):** you play as a pro team, **Cloud9 by default** (any team with at least 30 games can be chosen), against a **random pro team** picked each game (shown as "?" until you press PLAY). In vs AI, the AI is that team.
+     - **vs Friend:** each player has a team picker. Player 2 can pick any team (same list) or leave it on **Random team**, the default. The two players can't pick the same team: the other player's team is greyed out, and if Player 1 takes Player 2's team, Player 2 goes back to random. Both choices are kept for the next game. The side choice is still Player 1's; Player 2 plays the other side.
      - Scores use each team's own record (all patches). A champion your team wins with scores higher than its general win rate (pulled toward the general rate, so 2–0 counts less than 18–6).
      - **Team history** is a score line: how your team has done against the champions the other team picked.
      - Champion cards show ★ and your team's record with that champion; the tooltip adds its record against it. **Team pool** filters the list to champions your team has played.

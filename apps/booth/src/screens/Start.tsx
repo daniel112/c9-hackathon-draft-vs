@@ -21,6 +21,8 @@ export interface StartChoice {
   side: Side | "random";
   /** Pro draft: player 1's pro team (GRID team_id); Cloud9 by default */
   team?: string;
+  /** Pro draft vs Friend: player 2's pro team; undefined = a random one (the default) */
+  team2?: string;
   /** vs Friend: ban suggestions and counter picks (default on) */
   helpers?: boolean;
 }
@@ -141,9 +143,18 @@ export function Start(props: {
   const [source, setSource] = useState<DataSource>(props.initial?.source === "soloq" && props.soloqInfo ? "soloq" : "pro");
   const [side, setSide] = useState<Side | "random">(props.initial?.side ?? "random");
   const [team, setTeam] = useState<string | undefined>(props.initial?.team ?? props.defaultTeam);
+  /** vs Friend: player 2's team, or random */
+  const [team2, setTeam2] = useState<string>(props.initial?.team2 ?? RANDOM);
+  /** Both players can't be the same team: taking player 2's team puts player 2 back on random. */
+  const pickTeam = (id: string) => {
+    setTeam(id);
+    if (id === team2) setTeam2(RANDOM);
+  };
   const [helpers, setHelpers] = useState(props.initial?.helpers ?? true);
   const [nameError, setNameError] = useState(false);
   const teamInfo = props.teams.find((t) => t.id === team);
+  const friendTeams = mode === "local";
+  const team2Info = friendTeams ? props.teams.find((t) => t.id === team2) : undefined;
   const top = useLeaderboard(10, "today", source);
   const showTeams = source === "pro" && props.teams.length > 0;
 
@@ -158,6 +169,7 @@ export function Start(props: {
       source,
       side,
       team,
+      team2: mode === "local" && team2 !== RANDOM ? team2 : undefined,
       helpers: mode === "local" ? helpers : undefined,
       // nicknames.blue = player 1, nicknames.red = player 2 / AI; App maps them to real sides.
       nicknames: { blue: clean(p1), red: mode === "local" ? clean(p2) : `AI (${mode})` },
@@ -201,10 +213,19 @@ export function Start(props: {
                 <TeamLogo id={teamInfo.id} name={teamInfo.name} className="size-9" />
                 <span className="font-semibold">{teamInfo.name}</span>
                 <span className="text-sm font-black text-muted-foreground">VS</span>
-                <span className="grid size-9 place-items-center rounded-full border border-dashed border-red-side/70 text-lg font-black text-red-side">
-                  ?
-                </span>
-                <span className="hidden text-sm text-muted-foreground sm:inline">random pro team</span>
+                {team2Info ? (
+                  <>
+                    <TeamLogo id={team2Info.id} name={team2Info.name} className="size-9" />
+                    <span className="font-semibold">{team2Info.name}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="grid size-9 place-items-center rounded-full border border-dashed border-red-side/70 text-lg font-black text-red-side">
+                      ?
+                    </span>
+                    <span className="hidden text-sm text-muted-foreground sm:inline">random pro team</span>
+                  </>
+                )}
               </div>
             ) : source === "soloq" ? (
               <div className="w-fit rounded-xl border border-border/60 bg-black/60 px-4 py-2 text-sm backdrop-blur-sm">
@@ -337,25 +358,33 @@ export function Start(props: {
             label={showTeams ? "Team and side" : "Side"}
             tip={
               showTeams
-                ? `Scores use ${teamInfo?.name ?? "your team"}'s own record: champions it wins with score higher. ${mode === "local" ? "Player 2" : "The AI"} plays a random pro team. Blue picks first; red picks last.`
+                ? `Scores use each team's own record: champions it wins with score higher. ${mode === "local" ? "Player 2 picks a team or leaves it on random." : "The AI plays a random pro team."} The side is Player 1's: blue picks first; red picks last.`
                 : "Blue picks first; red picks last and can counter-pick."
             }
           >
             <div className="flex flex-wrap items-center gap-2">
               {showTeams && (
-                <Select value={team} onValueChange={setTeam}>
-                  <SelectTrigger aria-label="Your team" className="h-11 min-w-0 flex-1 sm:min-w-52">
-                    <SelectValue placeholder="Pick a team" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {props.teams.map((t) => (
-                      <SelectItem key={t.id} value={t.id}>
-                        <TeamLogo id={t.id} name={t.name} className="size-5" />
-                        {t.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <div className={cn("grid min-w-0 flex-1 gap-2", friendTeams ? "basis-full grid-cols-2" : "sm:min-w-52")}>
+                  <TeamSelect
+                    label={friendTeams ? `${clean(p1) || "Player 1"}'s team` : "Your team"}
+                    showLabel={friendTeams}
+                    teams={props.teams}
+                    value={team}
+                    onChange={pickTeam}
+                    taken={friendTeams && team2 !== RANDOM ? team2 : undefined}
+                  />
+                  {friendTeams && (
+                    <TeamSelect
+                      label={`${clean(p2) || "Player 2"}'s team`}
+                      showLabel
+                      teams={props.teams}
+                      value={team2}
+                      onChange={setTeam2}
+                      taken={team}
+                      random
+                    />
+                  )}
+                </div>
               )}
               <ToggleGroup
                 type="single"
@@ -455,5 +484,44 @@ function Switch(props: { checked: boolean; onChange: (v: boolean) => void; label
         />
       </button>
     </span>
+  );
+}
+
+const RANDOM = "random";
+
+/** A pro team picker. `taken` (the other player's team) is greyed out; `random` adds a "Random team" option. */
+function TeamSelect(props: {
+  label: string;
+  showLabel: boolean;
+  teams: TeamInfo[];
+  value?: string;
+  onChange: (id: string) => void;
+  taken?: string;
+  random?: boolean;
+}) {
+  return (
+    <div className="grid min-w-0 gap-1">
+      {props.showLabel && <span className="truncate text-xs text-muted-foreground">{props.label}</span>}
+      <Select value={props.value} onValueChange={props.onChange}>
+        <SelectTrigger aria-label={props.label} className="h-11 w-full min-w-0">
+          <SelectValue placeholder="Pick a team" />
+        </SelectTrigger>
+        <SelectContent>
+          {props.random && (
+            <SelectItem value={RANDOM}>
+              <span className="grid size-5 place-items-center rounded-full border border-dashed text-xs font-black">?</span>
+              Random team
+            </SelectItem>
+          )}
+          {props.teams.map((t) => (
+            <SelectItem key={t.id} value={t.id} disabled={t.id === props.taken}>
+              <TeamLogo id={t.id} name={t.name} className="size-5" />
+              {t.name}
+              {t.id === props.taken && <span className="text-xs text-muted-foreground">(other player)</span>}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }
