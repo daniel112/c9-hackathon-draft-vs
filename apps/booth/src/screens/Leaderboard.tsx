@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { ChampionIcon } from "../components/ChampionIcon";
 import { TeamLogo } from "../components/TeamLogo";
 import type { DataSource } from "../lib/stats";
-import { clearLeaderboard, exportCsv, useLeaderboard, type Range } from "../lib/leaderboard";
+import { clearLeaderboard, exportCsv, helpLevelLabel, useLeaderboard, type Range } from "../lib/leaderboard";
 
 export function Leaderboard(props: { onBack: () => void; champions: ChampionInfo[]; initialSource?: DataSource }) {
   const [range, setRange] = useState<Range>("today");
@@ -37,8 +37,8 @@ export function Leaderboard(props: { onBack: () => void; champions: ChampionInfo
   return (
     <div className="mx-auto grid w-full max-w-5xl gap-4 pt-[3vh]">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 onClick={admin} className="font-heading text-4xl font-bold select-none">
-          Leader<span className="text-primary">board</span>
+        <h1 onClick={admin} className="font-display text-6xl leading-none font-extrabold uppercase italic select-none">
+          Leaderboard
         </h1>
         <div className="flex flex-wrap gap-2">
           <Tabs value={source} onValueChange={(v) => setSource(v as DataSource)}>
@@ -56,18 +56,18 @@ export function Leaderboard(props: { onBack: () => void; champions: ChampionInfo
         </div>
       </div>
 
-      <Card className="py-2">
+      <Card className="rounded-none py-2">
         <CardContent className="px-2">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-10">#</TableHead>
-                <TableHead>Player</TableHead>
-                <TableHead className="text-right">Draft score</TableHead>
-                <TableHead>Result</TableHead>
-                <TableHead>Mode</TableHead>
-                <TableHead>Patch</TableHead>
-                <TableHead>Champions</TableHead>
+                <TableHead className="section-heading w-12">#</TableHead>
+                <TableHead className="section-heading">Player</TableHead>
+                <TableHead className="section-heading text-right">Draft score</TableHead>
+                <TableHead className="section-heading">Result</TableHead>
+                <TableHead className="section-heading">Help level</TableHead>
+                <TableHead className="section-heading">Patch</TableHead>
+                <TableHead className="section-heading">Champions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -80,27 +80,27 @@ export function Leaderboard(props: { onBack: () => void; champions: ChampionInfo
               )}
               {rows.map((r, i) => (
                 <TableRow key={r.id}>
-                  <TableCell className={cn("font-bold tabular-nums", i === 0 ? "text-primary" : "text-muted-foreground")}>
+                  <TableCell className={cn("font-display text-2xl font-bold tabular-nums", i === 0 ? "text-selection" : "text-muted-foreground")}>
                     {i + 1}
                   </TableCell>
                   <TableCell className="font-medium">
                     {r.nickname}
                     {r.matchup && (
-                      <div className="flex items-center gap-1.5 text-xs font-normal text-muted-foreground">
-                        {r.teamIds && <TeamLogo id={r.teamIds[0]} name={r.matchup.split(" vs ")[0] ?? ""} className="size-4 text-[0.4rem]" />}
+                      <div className="flex items-center gap-1.5 text-sm font-normal text-muted-foreground">
+                        {r.teamIds && <TeamLogo id={r.teamIds[0]} name={r.matchup.split(" vs ")[0] ?? ""} className="size-7 text-sm" />}
                         {r.matchup}
-                        {r.teamIds && <TeamLogo id={r.teamIds[1]} name={r.matchup.split(" vs ")[1] ?? ""} className="size-4 text-[0.4rem]" />}
+                        {r.teamIds && <TeamLogo id={r.teamIds[1]} name={r.matchup.split(" vs ")[1] ?? ""} className="size-7 text-sm" />}
                       </div>
                     )}
                   </TableCell>
-                  <TableCell className="text-right text-lg font-bold tabular-nums">{r.score.toFixed(1)}</TableCell>
+                  <TableCell className="text-right font-display text-3xl font-bold tabular-nums">{r.score.toFixed(1)}</TableCell>
                   <TableCell>
-                    <Badge variant={r.won ? "default" : "secondary"}>{r.won ? "Won" : "Lost"}</Badge>
+                    <Badge variant="secondary" className={cn("h-6 rounded-none text-sm", r.won && "bg-selection text-background")}>{r.won ? "Won" : "Lost"}</Badge>
                   </TableCell>
-                  <TableCell className="capitalize">{r.mode}</TableCell>
+                  <TableCell>{helpLevelLabel(r.mode)}</TableCell>
                   <TableCell className="tabular-nums">{r.patch}</TableCell>
                   <TableCell>
-                    <div className="flex gap-1" title={r.champions.join(" / ")}>
+                    <div className="flex gap-1">
                       {r.champions.map((name, j) => (
                         <ChampionIcon key={j} id={idByName.get(name)} name={name} className="size-8" />
                       ))}
@@ -114,7 +114,7 @@ export function Leaderboard(props: { onBack: () => void; champions: ChampionInfo
       </Card>
 
       <div className="flex justify-center">
-        <Button size="lg" className="h-12 px-6 text-lg font-bold" onClick={props.onBack}>
+        <Button size="action" onClick={props.onBack}>
           <ArrowLeft data-icon="inline-start" /> Back
         </Button>
       </div>
