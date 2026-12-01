@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { ChampionIcon } from "../components/ChampionIcon";
 import { TeamLogo } from "../components/TeamLogo";
@@ -80,7 +81,7 @@ export function Leaderboard(props: { onBack: () => void; champions: ChampionInfo
               )}
               {rows.map((r, i) => (
                 <TableRow key={r.id}>
-                  <TableCell className={cn("font-display text-2xl font-bold tabular-nums", i === 0 ? "text-selection" : "text-muted-foreground")}>
+                  <TableCell className={cn("font-display text-2xl font-bold tabular-nums", i === 0 ? "text-foreground" : "text-muted-foreground")}>
                     {i + 1}
                   </TableCell>
                   <TableCell className="font-medium">
@@ -95,16 +96,21 @@ export function Leaderboard(props: { onBack: () => void; champions: ChampionInfo
                   </TableCell>
                   <TableCell className="text-right font-display text-3xl font-bold tabular-nums">{r.score.toFixed(1)}</TableCell>
                   <TableCell>
-                    <Badge variant="secondary" className={cn("h-6 rounded-none text-sm", r.won && "bg-selection text-background")}>{r.won ? "Won" : "Lost"}</Badge>
+                    <Badge variant="secondary" className={cn("h-6 rounded-none text-sm", r.won && "bg-foreground text-background")}>{r.won ? "Won" : "Lost"}</Badge>
                   </TableCell>
                   <TableCell>{helpLevelLabel(r.mode)}</TableCell>
                   <TableCell className="tabular-nums">{r.patch}</TableCell>
                   <TableCell>
-                    <div className="flex gap-1">
-                      {r.champions.map((name, j) => (
-                        <ChampionIcon key={j} id={idByName.get(name)} name={name} className="size-8" />
-                      ))}
-                    </div>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <div className="flex w-fit gap-1">
+                          {r.champions.map((name, j) => (
+                            <ChampionIcon key={j} id={idByName.get(name)} name={name} className="size-8 text-sm" />
+                          ))}
+                        </div>
+                      </TooltipTrigger>
+                      <TooltipContent className="text-sm">{r.champions.join(" / ")}</TooltipContent>
+                    </Tooltip>
                   </TableCell>
                 </TableRow>
               ))}
