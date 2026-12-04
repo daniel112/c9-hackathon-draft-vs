@@ -4,7 +4,6 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import { clashApi } from "./clash-api"; // TEMPORARY: Clash mode
 
 const STATS = fileURLToPath(new URL("../../generated/stats.json", import.meta.url));
 /** Solo queue stats (optional): generated/stats-soloq-{platform}.json, NA by default. */
@@ -110,7 +109,7 @@ function statsJson(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), statsJson(), clashApi()],
+  plugins: [react(), tailwindcss(), statsJson()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   // One .env at the repo root. Only VITE_* variables reach the browser (RIOT_API_KEY never does).
   envDir: fileURLToPath(new URL("../..", import.meta.url)),
