@@ -4,9 +4,20 @@ A League of Legends draft mini game for the Sky's The Limit 2026 hackathon booth
 
 ## Setup
 
+### Quick start (no data repo needed)
+
+The built stats (`generated/stats.json`, `positions.json`) and icons are committed, so a fresh clone runs straight away:
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+```
+
+You only need the GRID data repo to **rebuild** the stats (steps 1 and 2 below).
+
 ### 1. Get the GRID data repo
 
-Draft VS needs the hackathon data repo, **[cloud9esports/stl-hackathon-2026-grid-starter](https://github.com/cloud9esports/stl-hackathon-2026-grid-starter#quick-start)**. Follow its [Quick start](https://github.com/cloud9esports/stl-hackathon-2026-grid-starter#quick-start) to clone it **next to** this repo, not inside it:
+Rebuilding the stats needs the hackathon data repo, **[cloud9esports/stl-hackathon-2026-grid-starter](https://github.com/cloud9esports/stl-hackathon-2026-grid-starter#quick-start)**. Follow its [Quick start](https://github.com/cloud9esports/stl-hackathon-2026-grid-starter#quick-start) to clone it **next to** this repo, not inside it:
 
 ```
 c9 hackathon/
@@ -22,7 +33,7 @@ cd stl-hackathon-2026-grid-starter
 git sparse-checkout set lol meta
 ```
 
-### 2. Build the stats and run
+### 2. Rebuild the stats and run
 
 ```bash
 npm install
@@ -43,6 +54,19 @@ npm run build && npm run preview   # http://localhost:4173, fully offline
 ```
 
 Open it full-screen in a kiosk browser. Shift-click the "Leaderboard" title to export the board as CSV or reset it.
+
+### Docker
+
+The [Dockerfile](Dockerfile) builds the app from the committed stats and icons (no data repo, no `npm run stats`) and serves it with nginx ([docker/nginx.conf](docker/nginx.conf)):
+
+```bash
+docker build -t draft-vs .
+docker run --rm -p 8080:80 draft-vs      # http://localhost:8080
+```
+
+- Rebuild the image after `npm run stats` to pick up new numbers.
+- Solo queue draft needs the published data site at build time: `--build-arg VITE_SOLOQ_URL=https://<project>-data.web.app` (and optionally `VITE_SOLOQ_REGION`). Without it, that option is greyed out. `.env` is never copied into the image.
+- For the booth or a local machine only. Don't host the container on a public URL: it serves GRID-derived stats, and the organizers only allowed committing them, not publishing them.
 
 The UI uses [shadcn/ui](https://ui.shadcn.com) with the Cloud9 colours (C9 Blue `#00aeef`, white, grey `#b3b3b3`, black). Each screen has its own URL (`/`, `/draft`, `/result`, `/leaderboard`), so the browser back button works.
 
