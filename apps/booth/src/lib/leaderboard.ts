@@ -78,3 +78,6 @@ export async function exportCsv(): Promise<string> {
 }
 
 export const clearLeaderboard = () => db.entries.clear();
+
+/** Player-facing help level for a stored `mode`. Two-player rows are stored as "local" and read "Friend". */
+export const helpLevelLabel = (mode: string): string => (mode === "local" ? "Friend" : mode.charAt(0).toUpperCase() + mode.slice(1));

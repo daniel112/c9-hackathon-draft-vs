@@ -14,6 +14,7 @@ import {
   newDraft,
   openLanes,
   pickChampion,
+  planAiTurn,
   recommendBans,
   answersTo,
   bestPartners,
@@ -81,7 +82,6 @@ export const ASSIST: Record<Session["mode"], Assist> = {
 };
 /** vs Friend with draft helpers off: synergy picks and the live score only. */
 const LOCAL_NO_HELPERS: Assist = { ...ASSIST.local, suggestions: false, counters: false };
-const AI_DELAY_MS = 900;
 const OFF_ROLE_GAMES = 10;
 
 /** Trading phase state (after all ten champions are locked in). */
@@ -112,6 +112,8 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
   const [timeLeft, setTimeLeft] = useState(TURN_SECONDS);
   /** Champion the current human has clicked (hovered) but not locked in yet. */
   const [hovered, setHovered] = useState<ChampId>();
+  /** What the AI is hovering on its turn (shown in its ban slot / pick banner like a human hover). */
+  const [aiHover, setAiHover] = useState<ChampId>();
 
   const [trade, setTrade] = useState<Trade>();
   /**
@@ -151,6 +153,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
     const next = pickChampion(idx, draft, champ);
     setDraft(next);
     setHovered(undefined);
+    setAiHover(undefined);
     setQuery("");
     setTimeLeft(TURN_SECONDS);
     if (isDraftDone(next)) {
@@ -166,23 +169,39 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
     }
   };
 
-  // AI turn
-  useEffect(() => {
-    if (paused || !isAiTurn || session.mode === "local") return;
-    const t = setTimeout(() => {
-      // Full strength on every difficulty: difficulty only changes how much help the player gets.
-      const m = aiMove(idx, draft, "hard", rng);
-      act(m.champ);
-    }, AI_DELAY_MS);
-    return () => clearTimeout(t);
+  /**
+   * AI turn, played at human speed: it thinks (4 s up to 1 s before its clock runs out, leaning long
+   * on Easy and short on Hard), hovers, sometimes changes its mind, then locks in. The choice is
+   * full strength on every difficulty. Each turn has its own RNG from the seed and step, so a
+   * replay (or a StrictMode re-render) plans the same turn.
+   */
+  const aiPlan = useMemo(
+    () =>
+      paused || !isAiTurn || session.mode === "local"
+        ? undefined
+        : planAiTurn(idx, draft, {
+            strength: "hard",
+            pace: session.mode,
+            turnSeconds: TURN_SECONDS,
+            rng: createRng((session.seed ^ Math.imul(draft.step + 1, 0x9e3779b1)) >>> 0),
+          }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft, isAiTurn, paused]);
-
-  // Human turn timer: on timeout, lock in the hovered champion, or a sensible random one if none.
+    [draft, isAiTurn, paused],
+  );
   useEffect(() => {
-    if (paused || !step || isAiTurn) return;
+    if (!aiPlan) return;
+    const ts = aiPlan.hovers.map((h) => setTimeout(() => setAiHover(h.champ), h.atMs));
+    ts.push(setTimeout(() => act(aiPlan.champ), aiPlan.lockAtMs));
+    return () => ts.forEach(clearTimeout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aiPlan]);
+
+  // Turn clock (both sides). On a human timeout, lock in the hovered champion, or a sensible random
+  // one if none. The AI always locks in before its clock runs out.
+  useEffect(() => {
+    if (paused || !step) return;
     if (timeLeft <= 0) {
-      act(hovered && !draft.taken.includes(hovered) ? hovered : aiMove(idx, draft, "easy", rng).champ);
+      if (!isAiTurn) act(hovered && !draft.taken.includes(hovered) ? hovered : aiMove(idx, draft, "easy", rng).champ);
       return;
     }
     const t = setTimeout(() => setTimeLeft((s) => s - 1), 1000);
@@ -243,6 +262,8 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
   };
 
   const humanTurn = !!step && !isAiTurn && !paused;
+  /** The hover shown in the ban slot / pick banner: yours on your turn, the AI's on its turn. */
+  const shownHover = humanTurn ? hovered : isAiTurn && !paused ? aiHover : undefined;
   const lockIn = () => {
     if (humanTurn && hovered && !draft.taken.includes(hovered)) act(hovered);
   };
@@ -631,7 +652,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
           draft={draft}
           idx={idx}
           banningSide={!paused && step?.type === "ban" ? step.side : undefined}
-          hover={humanTurn && step?.type === "ban" ? hovered : undefined}
+          hover={step?.type === "ban" ? shownHover : undefined}
           countdown={humanTurn && step?.type === "ban" && timeLeft <= LOW_TIME ? timeLeft : undefined}
         />
         <PickStrip
@@ -639,7 +660,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
           idx={idx}
           showLanes={!!trade}
           pickingSide={!paused && step?.type === "pick" ? step.side : undefined}
-          hover={humanTurn && step?.type === "pick" ? hovered : undefined}
+          hover={step?.type === "pick" ? shownHover : undefined}
           tradable={{ blue: canTrade && humans.includes("blue") && !trade?.ready.blue, red: canTrade && humans.includes("red") && !trade?.ready.red }}
           selected={trade?.selected}
           onSlot={onSlot}
@@ -652,11 +673,10 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
               ? { left: trade.secondsLeft, total: TRADE_PHASE_SECONDS, side: undefined, note: canTrade ? `trades close in ${trade.secondsLeft - TRADE_LOCK_SECONDS}s` : "runes and spells" }
               : step
                 ? {
-                    left: isAiTurn ? TURN_SECONDS : timeLeft,
+                    left: timeLeft,
                     total: TURN_SECONDS,
                     side: step.side,
                     note: isAiTurn ? "thinking…" : `${session.nicknames[step.side]} ${step.type}s`,
-                    thinking: isAiTurn,
                     human: humanTurn ? { action: step.type, hoverName: hovered && !draft.taken.includes(hovered) ? idx.name(hovered) : undefined } : undefined,
                   }
                 : undefined
