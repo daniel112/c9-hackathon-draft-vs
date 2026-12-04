@@ -6,7 +6,6 @@ import { Start, type StartChoice } from "./screens/Start";
 import { Draft } from "./screens/Draft";
 import { Result } from "./screens/Result";
 import { Leaderboard } from "./screens/Leaderboard";
-import { Clash } from "./screens/Clash"; // TEMPORARY: Clash mode
 import { DataInfo, RiotNotice } from "./components/DataInfo";
 
 export type Mode = "easy" | "normal" | "hard" | "local";
@@ -33,7 +32,7 @@ interface Finished {
 }
 
 /** URL paths. Browser back/forward moves between them. */
-export const PATHS = { start: "/", draft: "/draft", result: "/result", board: "/leaderboard", clash: "/clash" } as const;
+export const PATHS = { start: "/", draft: "/draft", result: "/result", board: "/leaderboard" } as const;
 const IDLE_MS = 90_000;
 
 export function App() {
@@ -51,11 +50,10 @@ export function App() {
     loadStats().then(setStats, (e: Error) => setError(e.message));
   }, []);
 
-  // Attract mode: idle on the result or leaderboard → back to start. Clash is a scouting tool, not
-  // part of the booth loop (and a scout can take ~2 min with no input), so it never times out.
+  // Attract mode: idle on the result or leaderboard → back to start.
   useEffect(() => {
     const p = location.pathname;
-    if (p === PATHS.start || p === PATHS.draft || p === PATHS.clash) return;
+    if (p === PATHS.start || p === PATHS.draft) return;
     const home = () => navigate(PATHS.start, { replace: true });
     let t = setTimeout(home, IDLE_MS);
     const reset = () => {
@@ -161,7 +159,6 @@ export function App() {
                 defaultTeam={defaultTeam(stats.pro)}
                 onStart={(c) => begin(c)}
                 onLeaderboard={() => navigate(PATHS.board)}
-                onClash={() => navigate(PATHS.clash)}
               />}
           />
           <Route
@@ -205,8 +202,6 @@ export function App() {
             }
           />
           <Route path={PATHS.board} element={<Leaderboard onBack={back} champions={allChampions} initialSource={lastChoice?.source} />} />
-          {/* TEMPORARY: Clash mode */}
-          <Route path={PATHS.clash} element={<Clash onBack={back} stats={stats} />} />
           <Route path="*" element={<Navigate to={PATHS.start} replace />} />
         </Routes>
       </main>

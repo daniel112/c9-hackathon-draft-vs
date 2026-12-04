@@ -134,8 +134,6 @@ export function Start(props: {
   heroChampions: ChampId[];
   onStart: (c: StartChoice) => void;
   onLeaderboard: () => void;
-  /** TEMPORARY: Clash scouting mode */
-  onClash?: () => void;
 }) {
   const [p1, setP1] = useState(props.initial?.nicknames.blue ?? "");
   const [p2, setP2] = useState(props.initial?.nicknames.red ?? "");
@@ -439,12 +437,7 @@ export function Start(props: {
             </div>
           )}
         </div>
-        {props.onClash && (
-          <Button variant="ghost" size="sm" className="ml-auto shrink-0 text-muted-foreground" onClick={props.onClash}>
-            Clash scouting (beta)
-          </Button>
-        )}
-        <Button variant="ghost" size="sm" className={cn("shrink-0", !props.onClash && "ml-auto")} onClick={props.onLeaderboard}>
+        <Button variant="ghost" size="sm" className="ml-auto shrink-0" onClick={props.onLeaderboard}>
           Leaderboard →
         </Button>
       </footer>
