@@ -6,10 +6,15 @@ Booth mini game for the Sky's The Limit 2026 (Cloud9 x JetBrains) hackathon. A p
 
 The GRID data is licensed **only for building this hackathon project, during the hackathon**. No redistribution and no commercial use.
 
-- **Never commit the data or anything derived from it.** That includes `.zst`, `.jsonl`, copies of `meta/*.csv`, `generated/` (where `stats.json` and caches go), SQLite/DuckDB files, and any extract. `.gitignore` covers these; don't weaken it.
+- **Never commit the raw data or anything from which it could be rebuilt.** That includes `.zst`, `.jsonl`, copies of `meta/*.csv`, the per-series caches in `generated/cache/`, SQLite/DuckDB files, and any per-game or per-series extract. `.gitignore` and `check-data` cover these; don't weaken them.
+- **Exception, allowed by the organizers (Discord ruling):** aggregated, transformed results that don't contain the original files and can't be used to rebuild them may be committed to this (private) repo. Today that is exactly two files:
+  - `generated/stats.json`: counts per champion, patch, lane, pair and team. No per-game rows, players or timelines.
+  - `generated/positions.json`: pooled `roles` and `deaths`, map `structures` and `objectives`, and `tracks` (24 whole-game paths per side and lane, sampled once a minute with no game, player or team attached). The team decided to include `tracks` under the same ruling.
+- **Also committed: `generated/icons/`** (champion squares, splash art, lane icons, the minimap image and `ddragon.json`). It's Riot's public Data Dragon/CommunityDragon art, not GRID data, used under Riot's policies for free fan projects. It's about 24 MB.
+  Any new committed GRID output must be transformed from the original (aggregated or heavily sampled, no game, series or player ids, original files not rebuildable) and be added to `.gitignore`'s exceptions and `check-data`'s `ALLOWED` explicitly.
 - Never `git add -A` / `git add .` blindly. Check `git diff --cached --name-only` and run `npm run check-data` before every commit. If data was committed, stop and tell the user instead of pushing.
 - The data lives in a sibling clone, `../stl-hackathon-2026-grid-starter`, overridden by the `STL_DATA_DIR` env var. Never copy it into this repo. Source and clone steps: https://github.com/cloud9esports/stl-hackathon-2026-grid-starter#quick-start (only `lol/` and `meta/` are needed; see README → Setup).
-- Never upload derived stats anywhere (no Firestore, no CDN, no public hosting of `stats.json`). Only leaderboard rows (nickname, score, time) may ever leave the machine.
+- Committing to this private repo is the only exception. Never upload derived stats anywhere else (no Firestore, no CDN, no public hosting of `stats.json` or `positions.json`). Only leaderboard rows (nickname, score, time) may ever leave the machine.
 - Code, screenshots and aggregate results in docs/slides are fine to commit.
 
 ## Product requirements
@@ -26,7 +31,7 @@ The GRID data is licensed **only for building this hackathon project, during the
 packages/shared/    Pure logic, no UI, no Node APIs: types, draft order, stats index, scoring, AI, sim, seeded RNG
 packages/pipeline/  Node script: reads GRID data → writes generated/stats.json (counts, not rates)
 apps/booth/         Vite + React app. Fetches /stats.json (served from generated/), Dexie leaderboard
-generated/          Pipeline output + per-series cache. Git-ignored.
+generated/          Pipeline output + per-series cache. Git-ignored except stats.json, positions.json and icons/
 ```
 
 - Shared code is consumed as TypeScript source (`exports` points at `src/index.ts`); no build step for packages.
@@ -99,7 +104,7 @@ Full rules for humans: [docs/game-rules.md](docs/game-rules.md). Keep it in sync
 - **AI pacing** (`shared/pacing.ts`): `planAiTurn` plays each AI turn at human speed: `aiThinkMs` picks 4 s up to 1 s before the clock (`AI_MIN_TURN_MS`, `AI_LOCK_MARGIN_MS`), skewed by difficulty (`SKEW`: Easy leans long, Hard short), plus 0–2 decoy hovers (`aiMove(..., "easy")`) before the real choice. `Draft.tsx` keeps it in `aiPlan` (per-turn RNG from seed + step, so StrictMode and replays plan the same turn) and shows the AI's hover via `aiHover`; the turn clock ticks on AI turns too.
 - **Role-aware bans**: AI bans, `recommendBans` and comfort picks weight champions by `openRoleShare` (share of their pro games in the enemy's still-open roles). Keep any new ban logic going through it.
 - **Ban turns**: cards show the opposing team's record (`viewSide` = enemy when a human bans); `recommendBans` (`shared/recommend.ts`) gives the top 3 "Best ban" suggestions by how much each would raise the enemy's score lead.
-- **Minimap sim** (Pro draft result): `generated/positions.json` from `positions.ts` (full `npm run stats`), loaded lazily (`lib/positions.ts`), drawn by `Minimap.tsx` using `minimapFrame` (`shared/minimap.ts`). Sim events carry `kind`/`killer`/`victim`/`structures` for it. GRID-derived: never commit or publish positions.json.
+- **Minimap sim** (Pro draft result): `generated/positions.json` from `positions.ts` (full `npm run stats`), loaded lazily (`lib/positions.ts`), drawn by `Minimap.tsx` using `minimapFrame` (`shared/minimap.ts`). Sim events carry `kind`/`killer`/`victim`/`structures` for it. GRID-derived: may be committed (see Data license rules); never publish it.
 - **Result scrubbing**: `view` (events shown on the map) is separate from `shown` (events played); the slider and clicking a play-by-play event set it, "Back to live" clears it. The play-by-play sticks to the bottom unless the reader scrolled up (instant scroll; smooth scrolling broke the stick detection).
 - **Start screen** (`Start.tsx`): split screen. Left: scrolling splash art (`SplashWall`, `animate-scroll-up/down` in `index.css`), logo, team-vs card, PLAY. Right: four steps with icon tiles; details live in ⓘ tooltips. Bottom: today's top ticker (`animate-marquee`). Below `lg` it stacks and PLAY is pinned to the bottom. Animations stop for reduced motion.
 - **Tooltips** wait 700 ms (`TooltipProvider` in `main.tsx`), so scanning the champion grid doesn't flash them.

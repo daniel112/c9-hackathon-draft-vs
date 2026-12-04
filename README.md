@@ -26,7 +26,7 @@ git sparse-checkout set lol meta
 
 ```bash
 npm install
-npm run stats      # writes generated/stats.json and downloads champion icons (both git-ignored)
+npm run stats      # writes generated/stats.json and positions.json, and downloads champion icons (all committed)
 npm run dev        # http://localhost:5173
 ```
 
@@ -34,7 +34,7 @@ To point at the data somewhere else, set `STL_DATA_DIR=/path/to/stl-hackathon-20
 
 Team logos are committed in `team-logos/` (from Leaguepedia; see its README). `npm run team-logos` adds any missing ones; teams without a logo show a monogram.
 
-Champion icons and splash art (for the draft banners) are Riot's official art from Data Dragon, downloaded once into `generated/icons/` and bundled into the build, so the booth needs no internet. `npm run stats` fetches them; `npm run icons` does it on its own (only missing ones). Without icons the app shows initials.
+Champion icons and splash art (for the draft banners) are Riot's official art from Data Dragon, kept in `generated/icons/` (committed, about 24 MB) and bundled into the build, so the booth needs no internet. `npm run stats` fetches new ones; `npm run icons` does it on its own (only missing ones). Without icons the app shows initials.
 
 ## Booth mode
 
@@ -99,4 +99,9 @@ See [docs/data.md](docs/data.md) for where the data comes from (GRID), how `gene
 
 ## Data license
 
-Never commit GRID data or anything built from it (`generated/`, `stats.json`, caches, databases). Run `npm run check-data` before pushing. See [CLAUDE.md](CLAUDE.md).
+Never commit raw GRID data or anything it could be rebuilt from (event files, CSV copies, the per-series caches in `generated/cache/`, databases). The organizers allowed one exception: transformed results that can't be turned back into the original. Only two files qualify:
+
+- `generated/stats.json` (counts only)
+- `generated/positions.json` (pooled positions, death spots, map coordinates and minute-by-minute sample paths)
+
+`generated/icons/` is also committed: it's Riot's public art, not GRID data. Everything else in `generated/` stays git-ignored. Run `npm run check-data` before pushing; it enforces this. See [CLAUDE.md](CLAUDE.md#-data-license-rules-most-important) and [docs/data.md](docs/data.md#what-may-be-committed).

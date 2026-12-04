@@ -2,7 +2,23 @@
 
 How Draft VS gets its numbers: where the data comes from, how `stats.json` is built, and how the game turns it into win rates, draft scores and win chances.
 
-> **License:** all match data comes from GRID and is licensed for this hackathon only. Never commit the raw data or anything built from it (`generated/`, `stats.json`, `apps/booth/dist/`). See [CLAUDE.md](../CLAUDE.md#-data-license-rules-most-important).
+> **License:** all match data comes from GRID and is licensed for this hackathon only. Never commit the raw data or anything it could be rebuilt from. The transformed `stats.json` and `positions.json` are the one exception, allowed by the organizers; see [What may be committed](#what-may-be-committed) and [CLAUDE.md](../CLAUDE.md#-data-license-rules-most-important).
+
+## What may be committed
+
+The organizers confirmed on Discord that results which are transformed and aggregated enough may be committed, as long as they aren't the original files and the original can't be rebuilt from them. The license's own test agrees: a derived dataset counts as licensed Data only if it "still contains or allows reconstruction of" the original (license section 1). The repo is private and shared only with the team (license section 4a).
+
+| File | Committed? | Why |
+|---|---|---|
+| `generated/stats.json` | **Yes** | Counts per champion, patch, lane, pair and team. No per-game rows, players or timelines. |
+| `generated/positions.json` | **Yes** | Pooled positions, death spots and map coordinates, plus `tracks`: 24 paths per side and lane, one point a minute, with no game, series, player or team attached. The team decided `tracks` also fall under the ruling. |
+| `generated/cache/` (`draft-*`, `pos-*`) | No | One file per series, such as the exact draft of every game: the source reformatted. |
+| GRID event files, `meta/*.csv` copies, databases | No | Raw data. |
+| `apps/booth/dist/` | No | Build output. It also contains `stats.json`, and the rule against public hosting still applies. |
+| `generated/icons/` | **Yes** | Riot's public Data Dragon and CommunityDragon art (champion squares, splash art, lane icons, minimap) and `ddragon.json`. Not GRID data, so the ruling isn't needed; covered by Riot's policies for free fan projects. About 24 MB. |
+| Solo queue files | No | Riot API match data, covered by Riot's policies, not this ruling. |
+
+Any new output must pass the same test and be added explicitly to `.gitignore`'s exceptions and to `ALLOWED` in [`scripts/check-no-data.sh`](../scripts/check-no-data.sh). Committing is the only exception: derived stats are still never uploaded or hosted publicly.
 
 ## At a glance
 
@@ -89,7 +105,7 @@ For each series, [`zstd-lines.ts`](../packages/pipeline/src/zstd-lines.ts) strea
 
 From those it counts, per champion per patch, how many games it was banned in (`bans`) and how often it was the draft's first pick (`firstPicks`).
 
-Each series' extract is cached in `generated/cache/draft-{seriesId}.json`, so reruns skip files already processed. If the data repo changes, delete the cache files for the affected series, or the whole `cache/` folder.
+Each series' extract is cached in `generated/cache/draft-{seriesId}.json` (git-ignored, never committed), so reruns skip files already processed. If the data repo changes, delete the cache files for the affected series, or the whole `cache/` folder.
 
 ### 5. Output
 
@@ -265,14 +281,14 @@ Not stats, but also external data: the official champion squares from Riot's [Da
 - `npm run icons` (and the end of `npm run stats`) takes every champion in `generated/stats*.json`, finds its Data Dragon id by name (for example Wukong is `MonkeyKing`), and downloads `cdn/{version}/img/champion/{id}.png` to `generated/icons/{championId}.png`. All 155 GRID champions match; about 4.5 MB.
 - Icons already on disk are skipped, so reruns are instant and work offline. If Data Dragon can't be reached, the step is skipped with a message and the app shows initials.
 - The Vite plugin serves `/icons/…` in dev and copies the files into `dist/icons/`, so the booth never needs the internet.
-- Icons are Riot's artwork, used under Riot's policies for free fan projects. They stay in git-ignored `generated/` and are never committed.
+- Icons are Riot's artwork, used under Riot's policies for free fan projects. `generated/icons/` is committed (about 24 MB), so a fresh clone has them without downloading.
 
 ## Minimap simulation (positions.json)
 
 The result screen of a **Pro draft** shows the simulated game on a Summoner's Rift minimap. The movement comes from GRID game snapshots; the game itself is still made up from the draft.
 
 - **Build** (part of the full `npm run stats`, code: [`positions.ts`](../packages/pipeline/src/positions.ts)): streams every snapshot of every series feed. Every 20 seconds of game time it records each player's position, keyed by side, lane (from the stats build's lane inference, looked up by player id) and minute. It also records where champions die (alive → dead), and the positions of all 30 towers, inhibitors and nexuses and the objective pits (drake, Baron/Herald/Void Grubs, Atakhan). The first run reads all 744 feeds in about 90 seconds; each series is cached in `generated/cache/pos-{seriesId}.json`.
-- **Output:** `generated/positions.json` (about 240 KB, git-ignored like all GRID-derived data):
+- **Output:** `generated/positions.json` (about 240 KB). It may be committed (see [What may be committed](#what-may-be-committed)):
   - `tracks`: 24 whole-game paths per side and lane (one real player's position each minute), so a simulated champion follows one coherent path, including the lane swaps common in 2025 pro play.
   - `roles`: 24 sample positions per side, lane and minute (fallback), from about 1.45 million samples.
   - `deaths`: sample death spots per minute (where fights happen), from about 48,000 deaths.
