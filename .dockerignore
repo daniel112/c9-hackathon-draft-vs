@@ -1,0 +1,26 @@
+# Keep the build context to what `npm run build` needs.
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+.git
+.idea
+.claude
+__blobstorage__
+.firebase
+firebase-debug*.log
+.DS_Store
+
+# Secrets: never send them to the Docker daemon. Use --build-arg for VITE_* settings.
+.env
+.env.*
+
+# Same rule as .gitignore: only the committed outputs, never caches, solo queue data or raw GRID data.
+generated/*
+!generated/stats.json
+!generated/positions.json
+!generated/icons/
+stl-hackathon-2026-grid-starter
+*.zst
+*.jsonl
+*.csv
+team-logos/SOURCES.tsv

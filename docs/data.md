@@ -208,7 +208,7 @@ Partial drafts score fine (empty lanes count 0), which is how the live score upd
 | `npm run build` / `preview` | no | **yes** (copied into `dist/`) |
 | `npm test` | no | no (uses made-up data) |
 
-The booth machine only needs the built `apps/booth/dist/` folder.
+`generated/stats.json` is committed, so `dev`, `build` and the [Dockerfile](../Dockerfile) work on a fresh clone. The booth machine only needs the built `apps/booth/dist/` folder.
 
 ## Source 2: Riot API, ranked solo queue (Diamond+)
 

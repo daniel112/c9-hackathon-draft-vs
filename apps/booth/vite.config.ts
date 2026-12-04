@@ -10,19 +10,19 @@ const STATS = fileURLToPath(new URL("../../generated/stats.json", import.meta.ur
 /** Solo queue stats (optional): generated/stats-soloq-{platform}.json, NA by default. */
 const SOLOQ_PLATFORM = process.env.SOLOQ_PLATFORM ?? "na1";
 const SOLOQ = fileURLToPath(new URL(`../../generated/stats-soloq-${SOLOQ_PLATFORM}.json`, import.meta.url));
-/** Minimap simulation data (GRID-derived, git-ignored; optional). */
+/** Minimap simulation data (GRID-derived, committed; optional). */
 const POSITIONS = fileURLToPath(new URL("../../generated/positions.json", import.meta.url));
 const ICONS = fileURLToPath(new URL("../../generated/icons/", import.meta.url));
 const MISSING = "generated/stats.json not found. Run `npm run stats` from the repo root first.";
 /** Champion ids are GRID UUIDs or riot-{key}; nothing else is served. */
 const ICON_NAME = /^[A-Za-z0-9-]+\.png$/;
-/** Champion splash art for the draft banners: generated/icons/splash/{championId}.jpg (Riot art, git-ignored). */
+/** Champion splash art for the draft banners: generated/icons/splash/{championId}.jpg (Riot art, committed). */
 const SPLASH = ICONS + "splash/";
 const SPLASH_NAME = /^[A-Za-z0-9-]+\.jpg$/;
-/** Pro team logos, {team_id}.png. Teams' trademarks: the folder is git-ignored and filled locally (see docs/data.md). */
+/** Pro team logos, {team_id}.png. Committed images; `npm run team-logos` adds missing ones (see docs/data.md). */
 const TEAM_LOGOS = fileURLToPath(new URL("../../team-logos/", import.meta.url));
 
-/** Serves generated/stats.json and generated/icons/ in dev and copies them into the build (both stay git-ignored). */
+/** Serves generated/stats.json and generated/icons/ in dev and copies them into the build (both committed; see CLAUDE.md → Data license rules). */
 function statsJson(): Plugin {
   return {
     name: "draft-vs-stats",
