@@ -110,7 +110,7 @@ export function Minimap(props: {
               !c.alive && "opacity-60 grayscale",
             )}
           >
-            <ChampionIcon id={c.champ} name={idx.name(c.champ)} className="size-full scale-110 rounded-none ring-0" />
+            <ChampionIcon id={c.champ} name={idx.name(c.champ)} className="size-full scale-110 rounded-none text-sm ring-0" />
           </div>
           {!c.alive && (
             <span className="absolute inset-0 grid place-items-center text-lg font-black text-bad drop-shadow" aria-label="dead">

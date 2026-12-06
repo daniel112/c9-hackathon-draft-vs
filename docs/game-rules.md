@@ -57,7 +57,7 @@ Pro draft order, 20 steps, 30 seconds per human turn.
 | Picks | Best partners for your picks, live score | Struggles against, answers to their picks |
 | Trading | Live score | Live score |
 
-Hover the live score or any of its rows for about a second to see what that part means, how it's calculated, and which picks produce the current number (for example each duo's win rate under Synergy). The result screen's Draft scores table works the same way: hover a row name for what it means, a team's number for that team's picks, and "win chance" for how the scores turn into a percentage.
+Hover the live score or any of its rows for about a second to see what that part means, how it's calculated, and which picks produce the current number (for example each duo's win rate under Team synergy). The result screen's Draft scores table works the same way: point at a row name for what it means, a team's number for that team's picks, and "Win chance" for how the scores turn into a percentage.
 
 Comfort picks are the team's most-played champions with its record; "struggles against" are champions the team has a losing record against (3+ games); best partners use duo win rates with your picks; answers use lane matchups against each enemy pick in its usual role. In solo queue (no teams), comfort picks become "Most banned" and struggles become "Strongest now". Click any row to hover that champion. Panels show on wide screens (1280 px and up).
 
