@@ -53,7 +53,7 @@ export function Minimap(props: {
   const PlayIcon = frame.play ? PLAY_ICON[frame.play.kind] : undefined;
 
   return (
-    <div className="relative aspect-square w-full overflow-hidden rounded-xl border bg-[#0b1a1f] select-none">
+    <div className="relative aspect-square w-full overflow-hidden border bg-[#0b1a1f] select-none">
       {mapOk ? (
         <img
           src="/icons/map11.png"
@@ -110,7 +110,7 @@ export function Minimap(props: {
               !c.alive && "opacity-60 grayscale",
             )}
           >
-            <ChampionIcon id={c.champ} name={idx.name(c.champ)} className="size-full scale-110 rounded-none ring-0" />
+            <ChampionIcon id={c.champ} name={idx.name(c.champ)} className="size-full scale-110 rounded-none text-sm ring-0" />
           </div>
           {!c.alive && (
             <span className="absolute inset-0 grid place-items-center text-lg font-black text-bad drop-shadow" aria-label="dead">
@@ -121,10 +121,10 @@ export function Minimap(props: {
       ))}
 
       {/* clock and kills */}
-      <div className="absolute top-2 left-2 z-40 rounded-md bg-black/75 px-2 py-0.5 text-sm font-semibold tabular-nums">
+      <div className="absolute top-2 left-2 z-40 bg-black/75 px-2 py-0.5 text-sm font-semibold tabular-nums">
         {String(frame.minute).padStart(2, "0")}:00
       </div>
-      <div className="absolute top-2 right-2 z-40 flex gap-2 rounded-md bg-black/75 px-2 py-0.5 text-sm font-bold tabular-nums">
+      <div className="absolute top-2 right-2 z-40 flex gap-2 bg-black/75 px-2 py-0.5 text-sm font-bold tabular-nums">
         <span className="text-blue-side">{kills.blue}</span>
         <span className="text-muted-foreground">–</span>
         <span className="text-red-side">{kills.red}</span>

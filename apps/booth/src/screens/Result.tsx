@@ -11,7 +11,7 @@ import {
   type StatsIndex,
 } from "@draft-vs/shared";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Slider } from "@/components/ui/slider";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -38,7 +38,7 @@ const ROWS: { key: keyof ScoreBreakdown; label: string }[] = [
 ];
 
 /** Hover/focus target for the score explainers. */
-const TIP_TARGET = "cursor-help rounded px-1 hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none";
+const TIP_TARGET = "cursor-help px-1 hover:bg-selection/15 focus-visible:bg-selection/15 focus-visible:outline-none";
 
 export function Result(props: {
   session: Session;
@@ -142,31 +142,32 @@ export function Result(props: {
 
   return (
     <div className="grid gap-5">
-      <header className="grid items-center gap-3 sm:grid-cols-[1fr_auto_1fr]">
+      <header className="grid items-center gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
         {(["blue", "red"] as const).map((side) => (
           <div
             key={side}
-            className={cn("grid gap-2", side === "blue" ? "justify-items-center sm:order-1 sm:justify-items-end" : "justify-items-center sm:order-3 sm:justify-items-start")}
+            className={cn("grid min-w-0 gap-2", side === "blue" ? "justify-items-center sm:order-1 sm:justify-items-end" : "justify-items-center sm:order-3 sm:justify-items-start")}
           >
-            <h1 className={cn("flex items-center gap-3 font-heading text-3xl font-bold sm:text-4xl", sideText(side))}>
+            <h1 className={cn("flex max-w-full items-center gap-3 font-display text-4xl leading-none font-extrabold uppercase italic sm:text-5xl", sideText(side))}>
               {session.teamIds?.[side] && (
-                <TeamLogo id={session.teamIds[side]} name={teamOf(side) ?? ""} className="size-10 text-xs" />
+                <TeamLogo id={session.teamIds[side]} name={teamOf(side) ?? ""} className="size-10 text-sm" />
               )}
-              {session.nicknames[side]}
+              {/* pr-1: room for the italic overhang, which truncate would otherwise clip */}
+              <span className="min-w-0 truncate pr-1">{session.nicknames[side]}</span>
             </h1>
             {teamOf(side) && teamOf(side) !== session.nicknames[side] && (
-              <span className="-mt-2 text-sm text-muted-foreground">{teamOf(side)}</span>
+              <span className="-mt-1 font-display text-xl leading-none font-bold tracking-wide text-muted-foreground uppercase">{teamOf(side)}</span>
             )}
             <div className="flex gap-1.5">
               {LANES.map((l) => {
                 const c = draft.teams[side].picks[l];
                 const name = c ? idx.name(c) : l;
-                return <ChampionIcon key={l} id={c} name={name} className="size-12" />;
+                return <ChampionIcon key={l} id={c} name={name} className="size-12 text-sm" />;
               })}
             </div>
           </div>
         ))}
-        <span className="text-center text-2xl font-bold text-muted-foreground sm:order-2">vs</span>
+        <span className="text-center font-display text-4xl font-extrabold text-muted-foreground uppercase italic sm:order-2">vs</span>
       </header>
 
       <div
@@ -175,31 +176,31 @@ export function Result(props: {
           withMap ? "lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,1fr)]" : "lg:grid-cols-2",
         )}
       >
-        <Card>
+        <Card className="rounded-none">
           <CardHeader>
-            <CardTitle className="text-xl">Draft scores</CardTitle>
+            <h2 className="section-heading">Draft scores</h2>
           </CardHeader>
           <CardContent className="grid gap-4">
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead />
-                  <TableHead className="text-right text-blue-side">Blue</TableHead>
-                  <TableHead className="text-right text-red-side">Red</TableHead>
+                  <TableHead className="section-heading text-right text-blue-side">Blue</TableHead>
+                  <TableHead className="section-heading text-right text-red-side">Red</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {ROWS.filter((r) => r.key !== "teamHistory" || session.teamIds).map((r) => {
-                  // Hover (about a second) a row name for what it means, or a team's number for that team's picks.
+                  // Rest the pointer (about a second) on a row name for what it means, or a team's number for that team's picks.
                   const cell = (side: Side) => (
-                    <TableCell className="text-right tabular-nums">
+                    <TableCell className={cn("text-right tabular-nums", r.key === "total" && "font-display text-4xl leading-none")}>
                       <Tooltip delayDuration={1000}>
                         <TooltipTrigger asChild>
                           <span tabIndex={0} className={TIP_TARGET}>
                             {fmt(result[side][r.key], r.key)}
                           </span>
                         </TooltipTrigger>
-                        <TooltipContent side={side === "blue" ? "top" : "left"} className="grid max-w-80 gap-1.5 text-left">
+                        <TooltipContent side={side === "blue" ? "top" : "left"} className="grid max-w-80 gap-1.5 text-left text-sm">
                           {r.key === "total" ? (
                             <TotalTip />
                           ) : (
@@ -210,7 +211,7 @@ export function Result(props: {
                     </TableCell>
                   );
                   return (
-                    <TableRow key={r.key} className={cn(r.key === "total" && "text-lg font-bold hover:bg-transparent")}>
+                    <TableRow key={r.key} className={cn("text-base", r.key === "total" && "text-lg font-bold hover:bg-transparent")}>
                       <TableCell>
                         <Tooltip delayDuration={1000}>
                           <TooltipTrigger asChild>
@@ -218,7 +219,7 @@ export function Result(props: {
                               {r.label}
                             </span>
                           </TooltipTrigger>
-                          <TooltipContent side="right" className="grid max-w-72 gap-1 text-left">
+                          <TooltipContent side="right" className="grid max-w-72 gap-1 text-left text-sm">
                             {r.key === "total" ? (
                               <TotalTip />
                             ) : (
@@ -226,7 +227,7 @@ export function Result(props: {
                                 <b>{r.label}</b>
                                 <span>{explain.blue[r.key].about}</span>
                                 <span className="opacity-70">{explain.blue[r.key].how}</span>
-                                <span className="italic opacity-70">Hover a team's number for its picks.</span>
+                                <span className="italic opacity-70">Point at a team's number for its picks.</span>
                               </>
                             )}
                           </TooltipContent>
@@ -241,15 +242,15 @@ export function Result(props: {
             </Table>
 
             <div className="grid gap-1.5">
-              <div className="flex justify-between text-sm font-semibold tabular-nums">
-                <span className="text-blue-side">{bluePct}%</span>
+              <div className="flex items-end justify-between font-semibold tabular-nums">
+                <span className="font-display text-4xl leading-none font-bold text-blue-side">{bluePct}%</span>
                 <Tooltip delayDuration={1000}>
                   <TooltipTrigger asChild>
                     <span tabIndex={0} className={cn(TIP_TARGET, "text-muted-foreground")}>
-                      win chance
+                      Win chance
                     </span>
                   </TooltipTrigger>
-                  <TooltipContent side="top" className="grid max-w-72 gap-1 text-left">
+                  <TooltipContent side="top" className="grid max-w-72 gap-1 text-left text-sm">
                     <b>Win chance</b>
                     <span>
                       From the gap between the two draft scores ({result.blue.total.toFixed(1)} vs {result.red.total.toFixed(1)}, a{" "}
@@ -261,9 +262,9 @@ export function Result(props: {
                     </span>
                   </TooltipContent>
                 </Tooltip>
-                <span className="text-red-side">{100 - bluePct}%</span>
+                <span className="font-display text-4xl leading-none font-bold text-red-side">{100 - bluePct}%</span>
               </div>
-              <div className="h-3 overflow-hidden rounded-full bg-red-side">
+              <div className="h-3 overflow-hidden bg-red-side">
                 <div className="h-full bg-blue-side transition-[width] duration-700" style={{ width: `${bluePct}%` }} />
               </div>
             </div>
@@ -274,7 +275,7 @@ export function Result(props: {
         </Card>
 
         {withMap && pos && (
-          <Card className="gap-3 py-4 lg:col-span-2 lg:row-start-1 xl:col-span-1 xl:col-start-2">
+          <Card className="gap-3 rounded-none py-4 lg:col-span-2 lg:row-start-1 xl:col-span-1 xl:col-start-2">
             <CardContent className="mx-auto w-full max-w-[640px] px-4">
               <Minimap pos={pos} draft={draft} events={sim.events} shown={mapShown} seed={session.seed} idx={idx} />
               {/* timeline scrubber: drag back to see where everyone was at an earlier play */}
@@ -286,9 +287,11 @@ export function Result(props: {
                   value={[mapShown]}
                   onValueChange={([v]) => scrubTo(v ?? 0)}
                   aria-label="Game timeline"
+                  // White, not the brand blue: blue on this screen means the blue team.
+                  className="[&_[data-slot=slider-range]]:bg-selection [&_[data-slot=slider-thumb]]:border-selection"
                   disabled={shown === 0}
                 />
-                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
                   <span className="min-w-0 truncate">
                     {mapShown === 0 ? (
                       "Game start"
@@ -299,7 +302,7 @@ export function Result(props: {
                     )}
                   </span>
                   {view !== undefined && (
-                    <Button size="sm" variant="outline" className="h-7 shrink-0" onClick={() => setView(undefined)}>
+                    <Button variant="secondary" className="shrink-0 rounded-none" onClick={() => setView(undefined)}>
                       <Radio data-icon="inline-start" /> {done ? "Jump to end" : "Back to live"}
                     </Button>
                   )}
@@ -309,9 +312,10 @@ export function Result(props: {
           </Card>
         )}
 
-        <Card>
+        <Card className="rounded-none">
           <CardHeader>
-            <CardTitle className="text-xl">Simulated game</CardTitle>
+            <h2 className="section-heading">Simulated game</h2>
+            {withMap && <CardDescription>Click a play to see that moment on the map.</CardDescription>}
           </CardHeader>
           <CardContent className="grid gap-3">
             <div ref={tickerRef}>
@@ -322,12 +326,13 @@ export function Result(props: {
                     key={i}
                     data-event={i}
                     onClick={withMap ? () => scrubTo(i + 1) : undefined}
-                    title={withMap ? "Show this moment on the map" : undefined}
                     className={cn(
                       "border-l-2 bg-muted/40 px-3 py-1.5 text-sm",
                       e.side === "blue" ? "border-blue-side" : "border-red-side",
-                      withMap && "cursor-pointer hover:bg-muted",
-                      view !== undefined && i === view - 1 && "bg-accent ring-1 ring-primary",
+                      view !== undefined && i === view - 1
+                        ? "bg-selection/15 ring-2 ring-selection ring-inset"
+                        : withMap && "hover:bg-muted",
+                      withMap && "cursor-pointer",
                     )}
                   >
                     <span className="mr-2 text-muted-foreground tabular-nums">{e.minute}'</span>
@@ -340,11 +345,14 @@ export function Result(props: {
             {done && (
               <div
                 className={cn(
-                  "rounded-lg border p-3 text-center text-lg font-bold",
+                  "grid gap-1 border p-3 text-center",
                   sim.winner === "blue" ? "border-blue-side/50 bg-blue-side/10 text-blue-side" : "border-red-side/50 bg-red-side/10 text-red-side",
                 )}
               >
-                {session.nicknames[sim.winner]} wins in {sim.durationMin} min ({sim.kills.blue}–{sim.kills.red} kills)
+                <span className="font-display text-3xl leading-none font-extrabold uppercase italic">{session.nicknames[sim.winner]} wins</span>
+                <span className="text-foreground tabular-nums">
+                  {sim.durationMin} min · {sim.kills.blue}–{sim.kills.red} kills
+                </span>
               </div>
             )}
           </CardContent>
@@ -352,13 +360,13 @@ export function Result(props: {
       </div>
 
       <div className="flex flex-wrap justify-center gap-3">
-        <Button size="lg" className="h-12 px-6 text-lg font-bold" onClick={props.onAgain} disabled={!done}>
+        <Button size="action" onClick={props.onAgain} disabled={!done}>
           <RotateCcw data-icon="inline-start" /> Play again
         </Button>
-        <Button size="lg" variant="outline" className="h-12 px-5" onClick={props.onLeaderboard}>
+        <Button size="action" variant="secondary" onClick={props.onLeaderboard}>
           <Trophy data-icon="inline-start" /> Leaderboard
         </Button>
-        <Button size="lg" variant="ghost" className="h-12 px-5" onClick={props.onHome}>
+        <Button size="action" variant="ghost" onClick={props.onHome}>
           <Home data-icon="inline-start" /> Home
         </Button>
       </div>
