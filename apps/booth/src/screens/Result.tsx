@@ -142,17 +142,18 @@ export function Result(props: {
 
   return (
     <div className="grid gap-5">
-      <header className="grid items-center gap-3 sm:grid-cols-[1fr_auto_1fr]">
+      <header className="grid items-center gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
         {(["blue", "red"] as const).map((side) => (
           <div
             key={side}
-            className={cn("grid gap-2", side === "blue" ? "justify-items-center sm:order-1 sm:justify-items-end" : "justify-items-center sm:order-3 sm:justify-items-start")}
+            className={cn("grid min-w-0 gap-2", side === "blue" ? "justify-items-center sm:order-1 sm:justify-items-end" : "justify-items-center sm:order-3 sm:justify-items-start")}
           >
-            <h1 className={cn("flex items-center gap-3 font-display text-4xl leading-none font-extrabold uppercase italic sm:text-5xl", sideText(side))}>
+            <h1 className={cn("flex max-w-full items-center gap-3 font-display text-4xl leading-none font-extrabold uppercase italic sm:text-5xl", sideText(side))}>
               {session.teamIds?.[side] && (
                 <TeamLogo id={session.teamIds[side]} name={teamOf(side) ?? ""} className="size-10 text-sm" />
               )}
-              {session.nicknames[side]}
+              {/* pr-1: room for the italic overhang, which truncate would otherwise clip */}
+              <span className="min-w-0 truncate pr-1">{session.nicknames[side]}</span>
             </h1>
             {teamOf(side) && teamOf(side) !== session.nicknames[side] && (
               <span className="-mt-1 font-display text-xl leading-none font-bold tracking-wide text-muted-foreground uppercase">{teamOf(side)}</span>
