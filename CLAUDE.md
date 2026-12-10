@@ -22,7 +22,7 @@ The GRID data is licensed **only for building this hackathon project, during the
 - **Booth ready:** runs full-screen in a kiosk browser on one laptop, **fully offline** (no Wi-Fi).
 - **Easy onboarding:** nickname, then pick a mode, then you're drafting within ~10 s. Hints on every champion card.
 - **High replayability:** random patch and side per run, AI difficulties, daily challenge (planned), badges (planned).
-- **Clear loop:** Start → Draft (~2–3 min, timed picks) → Result + sim (~30 s) → Leaderboard → back to Start (an attract screen after 90 s idle on Result/Leaderboard).
+- **Clear loop:** Start → Draft (~2–3 min, timed picks) → Result + sim (~30 s) → Leaderboard → back to Start (by the player; no idle timeout).
 - **Extra:** live local leaderboard stored on the device (IndexedDB via Dexie). Optional later: a SQLite server for a second screen, and a Firestore mirror of leaderboard rows only.
 
 ## Architecture (TypeScript end to end)
