@@ -51,7 +51,10 @@ import { TeamLogo } from "../components/TeamLogo";
 import { MatchupIntro } from "../components/MatchupIntro";
 import type { Session } from "../App";
 
-const TURN_SECONDS = 30;
+/** Real pro draft time per ban or pick (Hard and vs Friend). */
+const REAL_TURN_SECONDS = 30;
+/** Normal: a little longer than the real clock. */
+const NORMAL_TURN_SECONDS = 45;
 /** At or below this many seconds the timer turns red and the countdown appears. */
 const LOW_TIME = 10;
 /** At or below this, the screen edges glow and the slot says what will be locked in. */
@@ -72,13 +75,15 @@ interface Assist {
   scoutPanels: boolean;
   /** counter-pick info: matchup arrows on cards, "Answers to their picks", "Struggles against", ban targets */
   counters: boolean;
+  /** seconds per ban or pick; null = no clock on human turns (no countdown, never auto-locks) */
+  turnSeconds: number | null;
 }
 export const ASSIST: Record<Session["mode"], Assist> = {
-  easy: { scoutingPeriod: true, suggestions: true, liveScore: true, scoutPanels: true, counters: true },
-  normal: { scoutingPeriod: true, suggestions: false, liveScore: true, scoutPanels: true, counters: true },
+  easy: { scoutingPeriod: true, suggestions: true, liveScore: true, scoutPanels: true, counters: true, turnSeconds: null },
+  normal: { scoutingPeriod: true, suggestions: false, liveScore: true, scoutPanels: true, counters: true, turnSeconds: NORMAL_TURN_SECONDS },
   // Hard still gets the pre-draft report, so you know who you're facing; nothing after that.
-  hard: { scoutingPeriod: true, suggestions: false, liveScore: false, scoutPanels: false, counters: true },
-  local: { scoutingPeriod: false, suggestions: true, liveScore: true, scoutPanels: true, counters: true },
+  hard: { scoutingPeriod: true, suggestions: false, liveScore: false, scoutPanels: false, counters: false, turnSeconds: REAL_TURN_SECONDS },
+  local: { scoutingPeriod: false, suggestions: true, liveScore: true, scoutPanels: true, counters: true, turnSeconds: REAL_TURN_SECONDS },
 };
 /** vs Friend with draft helpers off: synergy picks and the live score only. */
 const LOCAL_NO_HELPERS: Assist = { ...ASSIST.local, suggestions: false, counters: false };
@@ -109,7 +114,13 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
   const [role, setRole] = useState<Lane | "all">("all");
   /** Pro draft: only show champions the viewing team has played */
   const [teamPool, setTeamPool] = useState(false);
-  const [timeLeft, setTimeLeft] = useState(TURN_SECONDS);
+  const assist = session.mode === "local" && session.helpers === false ? LOCAL_NO_HELPERS : ASSIST[session.mode];
+  /** Seconds per turn; null on Easy (untimed: no countdown, no auto lock-in). */
+  const turnSeconds = assist.turnSeconds;
+  const timed = turnSeconds !== null;
+  /** The clock a turn starts on. Untimed games keep the real clock only to pace the AI. */
+  const clock = turnSeconds ?? REAL_TURN_SECONDS;
+  const [timeLeft, setTimeLeft] = useState(clock);
   /** Champion the current human has clicked (hovered) but not locked in yet. */
   const [hovered, setHovered] = useState<ChampId>();
   /** What the AI is hovering on its turn (shown in its ban slot / pick banner like a human hover). */
@@ -120,7 +131,6 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
    * Easy + Pro draft only: a scouting period before the draft, with no clock, so new players can
    * read both teams' reports. START DRAFT (or Enter) ends it.
    */
-  const assist = session.mode === "local" && session.helpers === false ? LOCAL_NO_HELPERS : ASSIST[session.mode];
   const [scouting, setScouting] = useState(assist.scoutingPeriod && session.source === "pro" && !!session.teamIds);
   /** Pro draft vs AI: a full-screen "your team VS ???" cinematic first; the opponent roulette lands on the real one. */
   const [intro, setIntro] = useState(session.source === "pro" && session.mode !== "local" && !!session.teamIds);
@@ -128,7 +138,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
   const paused = intro || scouting;
   const startDraft = () => {
     setScouting(false);
-    setTimeLeft(TURN_SECONDS);
+    setTimeLeft(clock);
   };
 
   const step = currentStep(draft);
@@ -155,7 +165,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
     setHovered(undefined);
     setAiHover(undefined);
     setQuery("");
-    setTimeLeft(TURN_SECONDS);
+    setTimeLeft(clock);
     if (isDraftDone(next)) {
       const sc = scoreDraft(idx, next);
       setTrade({
@@ -182,7 +192,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
         : planAiTurn(idx, draft, {
             strength: "hard",
             pace: session.mode,
-            turnSeconds: TURN_SECONDS,
+            turnSeconds: clock,
             rng: createRng((session.seed ^ Math.imul(draft.step + 1, 0x9e3779b1)) >>> 0),
           }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -197,9 +207,9 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
   }, [aiPlan]);
 
   // Turn clock (both sides). On a human timeout, lock in the hovered champion, or a sensible random
-  // one if none. The AI always locks in before its clock runs out.
+  // one if none. The AI always locks in before its clock runs out. Untimed (Easy): no clock at all.
   useEffect(() => {
-    if (paused || !step) return;
+    if (paused || !step || !timed) return;
     if (timeLeft <= 0) {
       if (!isAiTurn) act(hovered && !draft.taken.includes(hovered) ? hovered : aiMove(idx, draft, "easy", rng).champ);
       return;
@@ -356,7 +366,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
   const aiSideTeam = aiSide ? session.teamIds?.[aiSide] : undefined;
   const myTeam = session.teamIds?.[session.playerSide];
 
-  const urgent = humanTurn && !intro && !scouting && timeLeft <= CRITICAL_TIME && timeLeft > 0;
+  const urgent = timed && humanTurn && !intro && !scouting && timeLeft <= CRITICAL_TIME && timeLeft > 0;
 
   return (
     <div className="grid gap-3">
@@ -379,7 +389,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
           seed={session.seed}
           onDone={() => {
             setIntro(false);
-            setTimeLeft(TURN_SECONDS);
+            setTimeLeft(clock);
           }}
         />
       )}
@@ -410,6 +420,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
             teamIds={session.teamIds!}
             names={session.nicknames}
             viewer={actingSide}
+            turnSeconds={turnSeconds}
             onStart={startDraft}
           />
         ) : trade ? (
@@ -653,7 +664,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
           idx={idx}
           banningSide={!paused && step?.type === "ban" ? step.side : undefined}
           hover={step?.type === "ban" ? shownHover : undefined}
-          countdown={humanTurn && step?.type === "ban" && timeLeft <= LOW_TIME ? timeLeft : undefined}
+          countdown={timed && humanTurn && step?.type === "ban" && timeLeft <= LOW_TIME ? timeLeft : undefined}
         />
         <PickStrip
           draft={draft}
@@ -674,7 +685,8 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
               : step
                 ? {
                     left: timeLeft,
-                    total: TURN_SECONDS,
+                    total: clock,
+                    untimed: !timed,
                     side: step.side,
                     note: isAiTurn ? "thinking…" : `${session.nicknames[step.side]} ${step.type}s`,
                     human: humanTurn ? { action: step.type, hoverName: hovered && !draft.taken.includes(hovered) ? idx.name(hovered) : undefined } : undefined,
@@ -827,14 +839,16 @@ export function PickStrip(props: {
     side?: Side;
     note: string;
     thinking?: boolean;
+    /** no clock (Easy): the bar stays full and no time is shown */
+    untimed?: boolean;
     /** set on a human's draft turn: drives the countdown and the auto-lock warning */
     human?: { action: "pick" | "ban"; hoverName?: string };
   };
 }) {
   const { timer } = props;
-  const frac = timer ? Math.max(0, Math.min(1, timer.left / timer.total)) : 0;
+  const frac = timer ? (timer.untimed ? 1 : Math.max(0, Math.min(1, timer.left / timer.total))) : 0;
   /** Bar turns red and beats once a second (any running timer, including trading). */
-  const low = !!timer && !timer.thinking && timer.left <= LOW_TIME && timer.left > 0;
+  const low = !!timer && !timer.thinking && !timer.untimed && timer.left <= LOW_TIME && timer.left > 0;
   const human = low ? timer?.human : undefined;
   const critical = !!human && timer!.left <= CRITICAL_TIME;
   const autoLock = human
@@ -965,8 +979,8 @@ export function PickStrip(props: {
               <div className="mt-1 grid justify-items-center gap-0.5">
                 <div className="flex items-center gap-1 text-2xl font-bold tabular-nums">
                   {timer.side && <Caret className={cn("size-5", sideText(timer.side))} />}
-                  <span className={cn(low && "text-bad")}>
-                    {timer.thinking ? "…" : `0:${String(Math.max(0, timer.left)).padStart(2, "0")}`}
+                  <span className={cn(low && "text-bad", timer.untimed && "text-base font-semibold text-muted-foreground")}>
+                    {timer.thinking ? "…" : timer.untimed ? "No clock" : `0:${String(Math.max(0, timer.left)).padStart(2, "0")}`}
                   </span>
                 </div>
                 <div className={cn("max-w-full truncate text-[0.65rem]", critical ? "font-semibold text-bad" : "text-muted-foreground")}>
@@ -1436,6 +1450,8 @@ function ScoutingReport(props: {
   teamIds: Partial<Record<Side, string>>;
   names: Record<Side, string>;
   viewer: Side;
+  /** seconds per turn once the draft starts; null = untimed (Easy) */
+  turnSeconds: number | null;
   onStart: () => void;
 }) {
   const { idx, draft } = props;
@@ -1480,7 +1496,9 @@ function ScoutingReport(props: {
         <CardTitle className="flex items-center gap-2 text-2xl">
           <Search className="size-5 text-primary" /> Scouting report
         </CardTitle>
-        <p className="text-sm text-muted-foreground">Take your time: the clock starts when you press START DRAFT.</p>
+        <p className="text-sm text-muted-foreground">{props.turnSeconds === null
+            ? "Take your time: there's no clock on Easy. Press START DRAFT when you're ready."
+            : `Take your time: the ${props.turnSeconds}-second clock starts when you press START DRAFT.`}</p>
       </CardHeader>
       <CardContent className="grid gap-4 px-5">
         <div className="grid gap-3 md:grid-cols-2">
