@@ -26,11 +26,11 @@ export interface StartChoice {
 }
 
 /** Three help levels and Friend, one choice. The AI drafts at full strength on every level. */
-const OPPONENTS: { id: Mode; label: string; sub: string }[] = [
-  { id: "easy", label: "Easy", sub: "Full help" },
-  { id: "normal", label: "Normal", sub: "Some help" },
-  { id: "hard", label: "Hard", sub: "No help" },
-  { id: "local", label: "Friend", sub: "Two players" },
+const OPPONENTS: { id: Mode; label: string; sub: string; clock: string }[] = [
+  { id: "easy", label: "Easy", sub: "Full help", clock: "No clock" },
+  { id: "normal", label: "Normal", sub: "Some help", clock: "45 s turns" },
+  { id: "hard", label: "Hard", sub: "No help", clock: "30 s turns" },
+  { id: "local", label: "Friend", sub: "Two players", clock: "30 s turns" },
 ];
 
 const SOURCES: { id: DataSource; label: string; sub: string }[] = [
@@ -239,6 +239,7 @@ export function Start(props: {
               <ToggleGroupItem key={o.id} value={o.id} className={cn(TILE, "grid justify-items-start gap-0.5 px-4 py-2.5 text-left")}>
                 <span className="font-display text-2xl leading-none font-bold uppercase">{o.label}</span>
                 <span className="text-sm">{o.sub}</span>
+                <span className="text-sm opacity-70">{o.clock}</span>
               </ToggleGroupItem>
             ))}
           </ToggleGroup>

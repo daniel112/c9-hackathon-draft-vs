@@ -9,17 +9,17 @@ Two columns. The left one has the **DRAFT/VS** wordmark, the name field, four ti
 Team, side and data source keep their defaults and sit in one compact row under PLAY ("Cloud9 Kia · Random side · Pro draft"); **Change** opens it in place.
 
 1. **Name** (two names in vs Friend).
-2. **Opponent (four tiles, one choice):** AI Easy ("Full help"), Normal ("Some help", the default) or Hard ("No help"), or Friend ("Two players") on the same screen. Friend adds a second name field beside the first. **The AI always drafts at full strength** (it counters you, bans your best options and makes its best lane trades); difficulty only sets how much help you get:
+2. **Opponent (four tiles, one choice):** AI Easy ("Full help · No clock"), Normal ("Some help · 45 s turns", the default) or Hard ("No help · 30 s turns"), or Friend ("Two players · 30 s turns") on the same screen. Friend adds a second name field beside the first. **The AI always drafts at full strength** (it counters you, bans your best options and makes its best lane trades); difficulty only sets your clock and how much help you get:
 
-   | | Scouting report before the draft (Pro) | Scouting panels | Suggested bans | Live draft score |
-   |---|---|---|---|---|
-   | **Easy** ("Full help") | yes | yes | yes | yes |
-   | **Normal** ("Some help") | yes | yes | no | yes |
-   | **Hard** ("No help") | yes | no | no | no: shown as "? vs ?", revealed on the result screen |
-   | **Friend**, helpers on (default) | no | yes | yes | yes |
-   | **Friend**, helpers off | no | partners only | no | yes |
+   | | Pick/ban clock | Scouting report before the draft (Pro) | Scouting panels (synergy, counters) | Counter-pick hints on cards | Suggested bans | Live draft score |
+   |---|---|---|---|---|---|---|
+   | **Easy** ("Full help") | none: take as long as you like | yes | yes | yes | yes | yes |
+   | **Normal** ("Some help") | 45 s | yes | yes | yes | no | yes |
+   | **Hard** ("No help") | 30 s (real draft time) | yes | no | no | no | no: shown as "? vs ?", revealed on the result screen |
+   | **Friend**, helpers on (default) | 30 s | no | yes | yes | yes | yes |
+   | **Friend**, helpers off | 30 s | no | partners only | no | no | yes |
 
-   Champion cards (win rate, pick rate, matchup hints, team records) look the same on every level, except vs Friend with helpers off.
+   Champion cards otherwise (win rate, pick rate, team records) look the same on every level. The trading phase is 60 seconds on every level.
 
    **Draft helpers (vs Friend only).** An on/off switch under the tiles, on by default and remembered for the next game. Off hides the ban suggestions (Suggested bans, "Their comfort picks · ban these", Most banned) and the counter-pick info (▲/▼ matchup hints on cards, Answers to their picks, Struggles against, Strongest now). Best partners (synergy with your picks), "Your comfort picks · protect" and the live score stay.
 3. **Data source** (in the compact row):
@@ -41,15 +41,15 @@ The patch is picked at random from patches with at least 30 games in the chosen 
 
 **Matchup intro (Pro draft vs AI: Easy, Normal, Hard).** After PLAY, a full-screen cinematic: your team on one side (logo, name, side, record in the data, your name), a big VS, and a roulette of pro teams on the other side that spins, slows down and lands on your random opponent, then shows its side and record. It continues to the draft by itself about two seconds after the reveal (about 6 seconds in all); click, Enter, Space or Skip to go straight on. The draft clock and the AI wait until it's over. vs Friend and solo queue drafts skip it.
 
-**Scouting period (every AI level, Pro draft only).** Before the first ban, the middle of the screen shows a scouting report with no clock: each team's comfort picks (yours "you're best with these", theirs "ban these") and the champions each team struggles against (yours "watch out for these", theirs "pick these"), plus three tips. Nothing happens until you press **START DRAFT** (or Enter); then the first turn's clock starts. vs Friend and solo queue drafts start straight away.
+**Scouting period (every AI level, Pro draft only).** Before the first ban, the middle of the screen shows a scouting report with no clock: each team's comfort picks (yours "you're best with these", theirs "ban these") and the champions each team struggles against (yours "watch out for these", theirs "pick these"), plus three tips. Nothing happens until you press **START DRAFT** (or Enter); then the first turn's clock starts (Easy has no clock, and the report says so). vs Friend and solo queue drafts start straight away.
 
-Pro draft order, 20 steps, 30 seconds per human turn.
+Pro draft order, 20 steps. Each human turn has **45 seconds on Normal** and **30 seconds on Hard and vs Friend** (real draft time). **Easy has no clock**: no timer bar draining, no countdown or red warnings, and nothing is ever locked in for you; confirm with the button, Enter or a double-click when you're ready.
 
-**The AI drafts at human speed.** Each AI ban or pick takes between **4 seconds** and **1 second before its clock runs out**, like a real drafter, and its clock drains the same way yours does. Difficulty sets the pace: on **Easy** most AI turns take the longer side (around 20+ seconds, time to watch and think), on **Normal** around 10–15 seconds, and on **Hard** it's mostly quick (often under 10 seconds). It hovers a champion first (shown in its ban slot or pick banner, like your hovers), sometimes switches to one or two other likely champions, and then locks in. The champion it locks in doesn't depend on the pace: it always drafts at full strength. Timings come from the game's seed, so a replay plays out the same.
+**The AI drafts at human speed.** Each AI ban or pick takes between **4 seconds** and **1 second before its clock runs out**, like a real drafter, and its clock drains the same way yours does (on Easy there's no clock; the AI still takes its time as if on a 30-second one). Difficulty sets the pace: on **Easy** most AI turns take the longer side (around 20+ seconds, time to watch and think), on **Normal** around 15–20 seconds (of its 45), and on **Hard** it's mostly quick (often under 10 seconds). It hovers a champion first (shown in its ban slot or pick banner, like your hovers), sometimes switches to one or two other likely champions, and then locks in. The champion it locks in doesn't depend on the pace: it always drafts at full strength. Timings come from the game's seed, so a replay plays out the same.
 
 **Layout (broadcast style).** Team bars across the top (logo and name; blue left, red right). The champion pool is in the middle, with a scouting panel on each side. Bans sit in a row above the pick strip, split **3 · 2** per team (ban phase 1 and ban phase 2; red mirrored). The bottom strip holds five portrait pick cards per team around a centre block with the phase, both draft scores and the countdown (an arrow points at the team on the clock). A timer bar along the top of the strip drains toward the centre on the acting team's half.
 
-**Low time.** At **10 seconds** left the timer bar turns red, thickens and beats once a second (on any timer, including the trading phase). On a human's turn a large countdown also pops up over the slot being picked or banned. At **5 seconds** the screen edges glow red, getting stronger each second, and the slot and centre panel say what happens at 0: "Auto-locks [champion] in N" or "Random pick in N". The AI's turns only get the red bar. With reduced motion turned on, the colours stay and the animation stops.
+**Low time.** At **10 seconds** left the timer bar turns red, thickens and beats once a second (on any timer, including the trading phase). On a human's turn a large countdown also pops up over the slot being picked or banned. At **5 seconds** the screen edges glow red, getting stronger each second, and the slot and centre panel say what happens at 0: "Auto-locks [champion] in N" or "Random pick in N". The AI's turns only get the red bar. None of this happens on Easy, which has no clock. With reduced motion turned on, the colours stay and the animation stops.
 
 **Scouting panels** are read from the point of view of whoever is drafting:
 
