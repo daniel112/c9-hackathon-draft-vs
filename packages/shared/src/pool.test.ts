@@ -57,13 +57,14 @@ describe("filterPool", () => {
     expect(filterPool(idx, fresh, { position: "bot" })).toEqual([]);
   });
 
-  it("team pool keeps champions that team has played", () => {
-    expect(ids(filterPool(idx, fresh, { team: "t1" }))).toEqual(["ahri", "leona", "orianna"]);
+  it("team pool keeps champions that team has played, its most played first", () => {
+    // Team One: Leona 6 games, Ahri 4, Orianna 2. Overall, Ahri is played more than Leona.
+    expect(ids(filterPool(idx, fresh, { team: "t1" }))).toEqual(["leona", "ahri", "orianna"]);
   });
 
   it("search, position and team pool combine", () => {
     expect(ids(filterPool(idx, fresh, { query: "o", position: "mid", team: "t1" }))).toEqual(["orianna"]);
-    expect(ids(filterPool(idx, fresh, { query: "a", position: "all", team: "t1" }))).toEqual(["ahri", "leona", "orianna"]);
+    expect(ids(filterPool(idx, fresh, { query: "a", position: "all", team: "t1" }))).toEqual(["leona", "ahri", "orianna"]);
     expect(filterPool(idx, fresh, { query: "lee", position: "jungle", team: "t1" })).toEqual([]);
   });
 
