@@ -170,3 +170,31 @@ export function answersTo(idx: StatsIndex, d: DraftState, side: Side, perPick = 
     })
     .filter((g) => g.answers.length > 0);
 }
+
+// ---------- champion grid ----------
+
+export interface PoolFilter {
+  /** part of a champion name, any case */
+  query?: string;
+  /** only champions usually played in this lane; "all" or missing for no filter */
+  position?: Lane | "all";
+  /** Pro draft team pool: only champions this team has played */
+  team?: string;
+}
+
+export interface PoolEntry {
+  champ: ChampId;
+  /** picked or banned already: shown greyed, can't be hovered */
+  taken: boolean;
+}
+
+/** The champion grid for the Draft screen: the pool, most played first, narrowed by the player's filters. */
+export function filterPool(idx: StatsIndex, d: DraftState, f: PoolFilter): PoolEntry[] {
+  const q = f.query?.trim().toLowerCase() ?? "";
+  return idx
+    .pool()
+    .filter((c) => idx.name(c).toLowerCase().includes(q))
+    .filter((c) => !f.position || f.position === "all" || idx.mainRole(c)?.lane === f.position)
+    .filter((c) => !f.team || idx.teamRecord(f.team, c).games > 0)
+    .map((champ) => ({ champ, taken: d.taken.includes(champ) }));
+}
