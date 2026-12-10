@@ -33,7 +33,6 @@ interface Finished {
 
 /** URL paths. Browser back/forward moves between them. */
 export const PATHS = { start: "/", draft: "/draft", result: "/result", board: "/leaderboard" } as const;
-const IDLE_MS = 90_000;
 
 export function App() {
   const navigate = useNavigate();
@@ -49,25 +48,6 @@ export function App() {
   useEffect(() => {
     loadStats().then(setStats, (e: Error) => setError(e.message));
   }, []);
-
-  // Attract mode: idle on the result or leaderboard → back to start.
-  useEffect(() => {
-    const p = location.pathname;
-    if (p === PATHS.start || p === PATHS.draft) return;
-    const home = () => navigate(PATHS.start, { replace: true });
-    let t = setTimeout(home, IDLE_MS);
-    const reset = () => {
-      clearTimeout(t);
-      t = setTimeout(home, IDLE_MS);
-    };
-    // Scrolling and moving the mouse count as activity too (reading the result or leaderboard).
-    const events = ["pointerdown", "pointermove", "keydown", "wheel", "touchmove"] as const;
-    for (const e of events) window.addEventListener(e, reset, { passive: true });
-    return () => {
-      clearTimeout(t);
-      for (const e of events) window.removeEventListener(e, reset);
-    };
-  }, [location.pathname, navigate]);
 
   const statsFor = (source: DataSource): StatsFile | undefined => (source === "soloq" ? stats?.soloq : stats?.pro);
   const draftIdx = useMemo(() => {
