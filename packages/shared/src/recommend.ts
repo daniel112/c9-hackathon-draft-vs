@@ -170,3 +170,36 @@ export function answersTo(idx: StatsIndex, d: DraftState, side: Side, perPick = 
     })
     .filter((g) => g.answers.length > 0);
 }
+
+// ---------- champion grid ----------
+
+export interface PoolFilter {
+  /** part of a champion name, any case */
+  query?: string;
+  /** only champions usually played in this lane; "all" or missing for no filter */
+  position?: Lane | "all";
+  /** Pro draft team pool: only champions this team has played, its most played first */
+  team?: string;
+}
+
+export interface PoolEntry {
+  champ: ChampId;
+  /** picked or banned already: shown greyed, can't be hovered */
+  taken: boolean;
+}
+
+/** The champion grid for the Draft screen: the pool, most played first, narrowed by the player's filters. */
+export function filterPool(idx: StatsIndex, d: DraftState, f: PoolFilter): PoolEntry[] {
+  const q = f.query?.trim().toLowerCase() ?? "";
+  const { team } = f;
+  const teamGames = (c: ChampId) => (team ? idx.teamRecord(team, c).games : 0);
+  const champs = idx
+    .pool()
+    .filter((c) => idx.name(c).toLowerCase().includes(q))
+    .filter((c) => !f.position || f.position === "all" || idx.mainRole(c)?.lane === f.position)
+    .filter((c) => !team || teamGames(c) > 0);
+  // Nearly every popular champion has a game or two for any team, so the filter alone leaves the first
+  // rows unchanged. Ordering by the team's own games is what makes the pool visible. Ties keep pool order.
+  if (team) champs.sort((x, y) => teamGames(y) - teamGames(x));
+  return champs.map((champ) => ({ champ, taken: d.taken.includes(champ) }));
+}
