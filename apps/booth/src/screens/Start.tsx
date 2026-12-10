@@ -1,11 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Bot, Flame, Info, Play, Swords, Trophy, Users, type LucideIcon } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { ChevronDown, Trophy } from "lucide-react";
 import type { ChampId, Side, TeamInfo } from "@draft-vs/shared";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import type { Mode } from "../App";
 import { useLeaderboard } from "../lib/leaderboard";
@@ -27,97 +25,34 @@ export interface StartChoice {
   helpers?: boolean;
 }
 
-/** The AI drafts at full strength on every level; difficulty is how much help you get. */
-const MODES: { id: Mode; label: string; sub: string; icon: LucideIcon; tip: string }[] = [
-  { id: "easy", label: "Easy", sub: "Full help", icon: Bot, tip: "Scouting report, ban suggestions, live score and all stats" },
-  { id: "normal", label: "Normal", sub: "Some help", icon: Bot, tip: "Scouting report and live score, no ban suggestions" },
-  { id: "hard", label: "Hard", sub: "No help", icon: Flame, tip: "Scouting report only: no panels or suggestions in the draft, score revealed after it" },
-  { id: "local", label: "Friend", sub: "Two players", icon: Users, tip: "Two players, one screen" },
+/** Three help levels and Friend, one choice. The AI drafts at full strength on every level. */
+const OPPONENTS: { id: Mode; label: string; sub: string }[] = [
+  { id: "easy", label: "Easy", sub: "Full help" },
+  { id: "normal", label: "Normal", sub: "Some help" },
+  { id: "hard", label: "Hard", sub: "No help" },
+  { id: "local", label: "Friend", sub: "Two players" },
 ];
 
-const SOURCES: { id: DataSource; label: string; sub: string; icon: LucideIcon; tip: string }[] = [
-  {
-    id: "pro",
-    label: "Pro",
-    sub: "LCK · LEC · LTA",
-    icon: Trophy,
-    tip: "Pro matches from LCK, LEC, LTA and LCS. You play as a pro team against a random one.",
-  },
-  {
-    id: "soloq",
-    label: "Solo queue",
-    sub: "Diamond+",
-    icon: Swords,
-    tip: "Ranked Solo/Duo games from Diamond+ players. What wins in high-elo ranked.",
-  },
+const SOURCES: { id: DataSource; label: string; sub: string }[] = [
+  { id: "pro", label: "Pro draft", sub: "LCK · LEC · LTA · LCS" },
+  { id: "soloq", label: "Solo queue", sub: "Diamond+ ranked" },
 ];
 
-const SIDES: { id: Side | "random"; label: string; tip: string }[] = [
-  { id: "random", label: "?", tip: "Random side" },
-  { id: "blue", label: "Blue", tip: "Blue side: first pick" },
-  { id: "red", label: "Red", tip: "Red side: last pick, counter-pick" },
+const SIDES: { id: Side | "random"; label: string; long: string }[] = [
+  { id: "random", label: "Random", long: "Random side" },
+  { id: "blue", label: "Blue", long: "Blue side" },
+  { id: "red", label: "Red", long: "Red side" },
 ];
 
-const TILE =
-  "h-auto rounded-lg! border-border/70 bg-background/40 whitespace-normal data-[state=on]:border-primary data-[state=on]:bg-accent data-[state=on]:text-foreground";
-
+const RANDOM = "random";
 const clean = (s: string) => s.trim().replace(/\s+/g, " ").slice(0, 16);
-
-/** Small ⓘ with the full explanation, so the screen itself stays short. */
-function InfoTip(props: { children: ReactNode }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span
-          role="img"
-          aria-label="More info"
-          tabIndex={0}
-          className="inline-grid size-4 place-items-center text-muted-foreground hover:text-foreground"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <Info className="size-3.5" />
-        </span>
-      </TooltipTrigger>
-      <TooltipContent className="max-w-64">{props.children}</TooltipContent>
-    </Tooltip>
-  );
-}
-
-function Step(props: { n: number; label: string; tip?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="grid gap-2">
-      <h2 className="flex items-center gap-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-        <span className="grid size-5 place-items-center rounded-full bg-secondary text-[0.65rem] text-foreground">{props.n}</span>
-        {props.label}
-        {props.tip && <InfoTip>{props.tip}</InfoTip>}
-      </h2>
-      {props.children}
-    </section>
-  );
-}
-
-/** Two columns of slowly scrolling splash art: blue on the left, red on the right. */
-function SplashWall(props: { champions: ChampId[] }) {
-  const half = Math.ceil(props.champions.length / 2);
-  const cols = [props.champions.slice(0, half), props.champions.slice(half)];
-  return (
-    <div aria-hidden className="absolute inset-0 grid grid-cols-2 gap-2 p-2 opacity-60">
-      {cols.map((col, ci) => (
-        <div key={ci} className="overflow-hidden">
-          <div className={cn("grid gap-2 motion-reduce:animate-none", ci === 0 ? "animate-scroll-up" : "animate-scroll-down")}>
-            {/* twice, for a seamless loop */}
-            {[...col, ...col].map((c, i) => (
-              <div key={i} className="relative h-28 overflow-hidden rounded-lg sm:h-36">
-                <img src={`/icons/splash/${c}.jpg`} alt="" draggable={false} className="size-full object-cover object-[center_30%]" />
-                <span className={cn("absolute inset-0 mix-blend-multiply", ci === 0 ? "bg-blue-side/45" : "bg-red-side/45")} />
-              </div>
-            ))}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
+const FOCUS = "outline-none focus-visible:ring-3 focus-visible:ring-ring/60";
+/** Square choice tile: white when selected (the selection state). */
+const TILE = cn(
+  "h-auto rounded-none! border border-white/20 bg-transparent text-muted-foreground hover:bg-white/5 hover:text-foreground",
+  "data-[state=on]:border-selection data-[state=on]:bg-selection data-[state=on]:text-black",
+  FOCUS,
+);
 
 export function Start(props: {
   initial?: StartChoice;
@@ -125,7 +60,7 @@ export function Start(props: {
   soloqInfo?: string;
   /** short description of the pro data, e.g. "2025 & 2026 seasons · 1,720 games" */
   proInfo?: string;
-  /** exact date range of the pro data (tooltip) */
+  /** exact date range of the pro data */
   proDates?: string;
   /** pro teams to play as, and the default (Cloud9) */
   teams: TeamInfo[];
@@ -136,7 +71,7 @@ export function Start(props: {
   onLeaderboard: () => void;
 }) {
   const [p1, setP1] = useState(props.initial?.nicknames.blue ?? "");
-  const [p2, setP2] = useState(props.initial?.nicknames.red ?? "");
+  const [p2, setP2] = useState(props.initial?.mode === "local" ? props.initial.nicknames.red : "");
   const [mode, setMode] = useState<Mode>(props.initial?.mode ?? "normal");
   const [source, setSource] = useState<DataSource>(props.initial?.source === "soloq" && props.soloqInfo ? "soloq" : "pro");
   const [side, setSide] = useState<Side | "random">(props.initial?.side ?? "random");
@@ -150,16 +85,30 @@ export function Start(props: {
   };
   const [helpers, setHelpers] = useState(props.initial?.helpers ?? true);
   const [nameError, setNameError] = useState(false);
-  const teamInfo = props.teams.find((t) => t.id === team);
-  const friendTeams = mode === "local";
-  const team2Info = friendTeams ? props.teams.find((t) => t.id === team2) : undefined;
-  const top = useLeaderboard(10, "today", source);
-  const showTeams = source === "pro" && props.teams.length > 0;
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsId = useId();
+  const settingsRef = useRef<HTMLDivElement>(null);
+  // Opening the row inside the scrolling column: bring the whole panel into view.
+  useEffect(() => {
+    if (settingsOpen) settingsRef.current?.scrollIntoView({ block: "nearest" });
+  }, [settingsOpen]);
+  const p1Ref = useRef<HTMLInputElement>(null);
+  const p2Ref = useRef<HTMLInputElement>(null);
 
-  const ok = clean(p1).length > 0 && (mode !== "local" || clean(p2).length > 0);
+  const friend = mode === "local";
+  const showTeams = source === "pro" && props.teams.length > 0;
+  const teamInfo = showTeams ? props.teams.find((t) => t.id === team) : undefined;
+  const team2Info = showTeams && friend ? props.teams.find((t) => t.id === team2) : undefined;
+  const top = useLeaderboard(5, "today", source);
+  const sourceLabel = SOURCES.find((s) => s.id === source)!.label;
+  const sideLabel = SIDES.find((s) => s.id === side)!.long;
+
+  const missing1 = !clean(p1);
+  const missing2 = friend && !clean(p2);
   const start = () => {
-    if (!ok) {
+    if (missing1 || missing2) {
       setNameError(true);
+      (missing1 ? p1Ref : p2Ref).current?.focus();
       return;
     }
     props.onStart({
@@ -167,14 +116,14 @@ export function Start(props: {
       source,
       side,
       team,
-      team2: mode === "local" && team2 !== RANDOM ? team2 : undefined,
-      helpers: mode === "local" ? helpers : undefined,
+      team2: friend && team2 !== RANDOM ? team2 : undefined,
+      helpers: friend ? helpers : undefined,
       // nicknames.blue = player 1, nicknames.red = player 2 / AI; App maps them to real sides.
-      nicknames: { blue: clean(p1), red: mode === "local" ? clean(p2) : `AI (${mode})` },
+      nicknames: { blue: clean(p1), red: friend ? clean(p2) : `AI (${mode})` },
     });
   };
 
-  // "or press Enter": Enter anywhere starts (inputs handle their own Enter).
+  // Enter anywhere starts (inputs, buttons and menus handle their own Enter).
   const startRef = useRef(start);
   startRef.current = start;
   useEffect(() => {
@@ -187,263 +136,271 @@ export function Start(props: {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  /** "You draft as Cloud9 against a random pro team." */
+  const matchupLine = () => {
+    if (source === "soloq") return `Solo queue: ${props.soloqInfo ?? "Diamond+ ranked games"}. ${friend ? "Player 1 takes the side shown above." : "The AI drafts the other side."}`;
+    if (!teamInfo) return "You draft against a random pro team.";
+    if (!friend) return `You draft as ${teamInfo.name} against a random pro team.`;
+    const n1 = clean(p1) || "Player 1";
+    const n2 = clean(p2) || "Player 2";
+    return `${n1} drafts as ${teamInfo.name}; ${n2} drafts as ${team2Info ? team2Info.name : "a random pro team"}.`;
+  };
+
   const playButton = (className?: string) => (
-    <Button size="lg" onClick={start} className={cn("h-14 gap-3 px-10 text-xl font-black tracking-wide", className)}>
-      <Play className="size-5 fill-current" /> PLAY
+    <Button
+      size="action"
+      onClick={start}
+      className={cn("h-16 text-4xl font-extrabold text-black italic hover:bg-primary hover:brightness-110 lg:h-20 lg:text-5xl", className)}
+    >
+      Play
     </Button>
   );
 
-  return (
-    <div className="mx-auto flex w-full max-w-[1400px] flex-col rounded-2xl border bg-card lg:h-[calc(100dvh-9.5rem)] lg:min-h-[560px] lg:overflow-hidden">
-      <div className="grid min-h-0 flex-1 lg:grid-cols-[1.15fr_1fr]">
-        {/* hero */}
-        <section className="relative flex min-h-[180px] flex-col justify-end overflow-hidden border-b p-6 sm:min-h-[240px] lg:border-r lg:border-b-0 lg:p-10">
-          <SplashWall champions={props.heroChampions} />
-          <div aria-hidden className="absolute inset-0 bg-linear-to-t from-black via-black/75 to-black/20" />
-          <div className="relative grid gap-4">
-            <h1 className="font-heading text-5xl leading-none font-black tracking-[0.06em] sm:text-7xl xl:text-8xl">
-              DRAFT <span className="text-primary">VS</span>
-            </h1>
-            <p className="text-lg text-muted-foreground sm:text-xl">Out-draft the pros.</p>
+  const nameField = (which: 1 | 2) => {
+    const value = which === 1 ? p1 : p2;
+    const missing = which === 1 ? missing1 : missing2;
+    const label = friend ? `Player ${which} name` : "Your name";
+    return (
+      <input
+        ref={which === 1 ? p1Ref : p2Ref}
+        id={`p${which}`}
+        autoFocus={which === 1}
+        aria-label={label}
+        aria-invalid={nameError && missing}
+        maxLength={16}
+        autoComplete="off"
+        spellCheck={false}
+        value={value}
+        placeholder={nameError && missing ? "Enter a name" : friend ? `Player ${which}` : "Your name"}
+        onChange={(e) => {
+          (which === 1 ? setP1 : setP2)(e.target.value);
+          setNameError(false);
+        }}
+        onKeyDown={(e) => e.key === "Enter" && start()}
+        className={cn(
+          "h-14 w-full min-w-0 border border-white/30 bg-transparent px-4 text-xl font-semibold placeholder:text-muted-foreground focus:border-selection",
+          "aria-invalid:border-bad aria-invalid:placeholder:text-bad",
+          FOCUS,
+        )}
+      />
+    );
+  };
 
-            {showTeams && teamInfo ? (
-              <div className="flex w-fit items-center gap-3 rounded-xl border border-border/60 bg-black/60 px-4 py-2 backdrop-blur-sm">
-                <TeamLogo id={teamInfo.id} name={teamInfo.name} className="size-9" />
-                <span className="font-semibold">{teamInfo.name}</span>
-                <span className="text-sm font-black text-muted-foreground">VS</span>
-                {team2Info ? (
-                  <>
-                    <TeamLogo id={team2Info.id} name={team2Info.name} className="size-9" />
-                    <span className="font-semibold">{team2Info.name}</span>
-                  </>
-                ) : (
-                  <>
-                    <span className="grid size-9 place-items-center rounded-full border border-dashed border-red-side/70 text-lg font-black text-red-side">
-                      ?
-                    </span>
-                    <span className="hidden text-sm text-muted-foreground sm:inline">random pro team</span>
-                  </>
+  return (
+    <div className="mx-auto grid w-full max-w-[1400px] border bg-black lg:h-[calc(100dvh-9.5rem)] lg:min-h-[560px] lg:grid-cols-[5fr_7fr] lg:overflow-hidden">
+      {/* setup */}
+      <section className="flex min-h-0 flex-col [scrollbar-color:rgb(255_255_255/0.25)_transparent] [scrollbar-width:thin] lg:overflow-y-auto lg:border-r">
+        <div className="relative flex h-36 shrink-0 items-end overflow-hidden px-6 pb-4 sm:h-44 lg:h-40 lg:px-8">
+          <div aria-hidden className="absolute inset-0 grid grid-cols-3">
+            {props.heroChampions.slice(0, 3).map((c) => (
+              <img
+                key={c}
+                src={`/icons/splash/${c}.jpg`}
+                alt=""
+                draggable={false}
+                className="size-full object-cover object-[center_25%] opacity-50 grayscale"
+              />
+            ))}
+          </div>
+          <div aria-hidden className="absolute inset-0 bg-linear-to-t from-black to-transparent" />
+          <h1 className="relative font-display text-7xl leading-[0.8] font-extrabold uppercase italic sm:text-8xl">
+            Draft<span className="text-primary">/VS</span>
+          </h1>
+        </div>
+
+        <div className="grid flex-1 content-center gap-4 p-6 lg:px-8 lg:py-6">
+          <p className="font-display text-2xl font-bold tracking-wide uppercase lg:text-3xl">Out-draft the pros.</p>
+
+          <div className="grid gap-2">
+            <div className={cn("grid gap-3", friend && "grid-cols-2")}>
+              {nameField(1)}
+              {friend && nameField(2)}
+            </div>
+            {nameError && (missing1 || missing2) && (
+              <p role="alert" className="text-sm text-bad">
+                Enter {friend ? "both names" : "your name"} to play.
+              </p>
+            )}
+          </div>
+
+          <ToggleGroup
+            type="single"
+            value={mode}
+            onValueChange={(v) => {
+              if (!v) return;
+              setMode(v as Mode);
+              setNameError(false);
+            }}
+            spacing={0}
+            aria-label="Opponent and help level"
+            className="grid w-full grid-cols-2 sm:grid-cols-4"
+          >
+            {OPPONENTS.map((o) => (
+              <ToggleGroupItem key={o.id} value={o.id} className={cn(TILE, "grid justify-items-start gap-0.5 px-4 py-2.5 text-left")}>
+                <span className="font-display text-2xl leading-none font-bold uppercase">{o.label}</span>
+                <span className="text-sm">{o.sub}</span>
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+
+          {friend && (
+            <label className="flex cursor-pointer items-center gap-3 border border-white/20 px-4 py-2.5">
+              <span className="grid min-w-0 flex-1">
+                <span className="font-semibold">Draft helpers</span>
+                <span className="text-sm text-muted-foreground">Ban suggestions and counter picks for both players.</span>
+              </span>
+              <Switch checked={helpers} onChange={setHelpers} label="Draft helpers" />
+            </label>
+          )}
+
+          <div className="hidden items-stretch gap-4 lg:grid">{playButton()}</div>
+          <p className="text-base text-muted-foreground">
+            {matchupLine()} <span className="hidden lg:inline">Press Enter to play.</span>
+          </p>
+
+          {/* team, side and data source: one compact row that expands in place */}
+          <div ref={settingsRef} className="border border-white/20">
+            <button
+              type="button"
+              aria-expanded={settingsOpen}
+              aria-controls={settingsId}
+              onClick={() => setSettingsOpen((o) => !o)}
+              className={cn("flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-white/5", FOCUS)}
+            >
+              {teamInfo && <TeamLogo id={teamInfo.id} name={teamInfo.name} className="size-6" />}
+              <span className="min-w-0 flex-1 truncate">
+                {[teamInfo?.name, sideLabel, sourceLabel].filter(Boolean).join(" · ")}
+              </span>
+              <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-muted-foreground">
+                {settingsOpen ? "Done" : "Change"}
+                <ChevronDown className={cn("size-4 transition-transform motion-reduce:transition-none", settingsOpen && "rotate-180")} />
+              </span>
+            </button>
+            {settingsOpen && (
+              <div id={settingsId} className="grid gap-4 border-t border-white/20 p-4">
+                <Field label="Data source">
+                  <ToggleGroup
+                    type="single"
+                    value={source}
+                    onValueChange={(v) => v && setSource(v as DataSource)}
+                    spacing={0}
+                    aria-label="Data source"
+                    className="grid w-full grid-cols-2"
+                  >
+                    {SOURCES.map((s) => {
+                      const unavailable = s.id === "soloq" && !props.soloqInfo;
+                      return (
+                        <ToggleGroupItem
+                          key={s.id}
+                          value={s.id}
+                          disabled={unavailable}
+                          className={cn(TILE, "grid justify-items-start gap-0.5 px-3 py-2 text-left")}
+                        >
+                          <span className="font-semibold">{s.label}</span>
+                          <span className="text-sm">{unavailable ? "Not set up on this machine" : s.sub}</span>
+                        </ToggleGroupItem>
+                      );
+                    })}
+                  </ToggleGroup>
+                </Field>
+                {showTeams && (
+                  <div className={cn("grid gap-3", friend && "grid-cols-2")}>
+                    <TeamSelect
+                      label={friend ? `${clean(p1) || "Player 1"}'s team` : "Your team"}
+                      teams={props.teams}
+                      value={team}
+                      onChange={pickTeam}
+                      taken={friend && team2 !== RANDOM ? team2 : undefined}
+                    />
+                    {friend && (
+                      <TeamSelect
+                        label={`${clean(p2) || "Player 2"}'s team`}
+                        teams={props.teams}
+                        value={team2}
+                        onChange={setTeam2}
+                        taken={team}
+                        random
+                      />
+                    )}
+                  </div>
+                )}
+                <Field label={friend ? `Side (${clean(p1) || "Player 1"})` : "Side"}>
+                  <ToggleGroup
+                    type="single"
+                    value={side}
+                    onValueChange={(v) => v && setSide(v as Side | "random")}
+                    spacing={0}
+                    aria-label="Side"
+                    className="grid w-full grid-cols-3"
+                  >
+                    {SIDES.map((s) => (
+                      <ToggleGroupItem key={s.id} value={s.id} aria-label={s.long} className={cn(TILE, "h-10 font-semibold")}>
+                        {s.id !== "random" && (
+                          <span aria-hidden className={cn("size-2.5", s.id === "blue" ? "bg-blue-side" : "bg-red-side")} />
+                        )}
+                        {s.label}
+                      </ToggleGroupItem>
+                    ))}
+                  </ToggleGroup>
+                  <p className="text-sm text-muted-foreground">Blue picks first. Red picks last and can counter-pick.</p>
+                </Field>
+                {source === "pro" && props.proInfo && (
+                  <p className="text-sm text-muted-foreground">
+                    Pro draft: {props.proInfo}
+                    {props.proDates ? ` (${props.proDates})` : ""}.
+                  </p>
                 )}
               </div>
-            ) : source === "soloq" ? (
-              <div className="w-fit rounded-xl border border-border/60 bg-black/60 px-4 py-2 text-sm backdrop-blur-sm">
-                <b>Solo queue</b> <span className="text-muted-foreground">· {props.soloqInfo}</span>
-              </div>
-            ) : null}
-
-            <div className="hidden items-center gap-4 lg:flex">
-              {playButton()}
-              <span className="text-sm text-muted-foreground">or press Enter</span>
-            </div>
-          </div>
-        </section>
-
-        {/* setup */}
-        <section className="grid content-start gap-5 overflow-y-auto p-5 sm:p-6 lg:content-center lg:gap-7 lg:p-10">
-          <Step n={1} label={mode === "local" ? "Names" : "Your name"}>
-            <div className={cn("grid gap-2", mode === "local" && "sm:grid-cols-2")}>
-              <Input
-                id="p1"
-                autoFocus
-                placeholder={mode === "local" ? "Player 1" : "Summoner name"}
-                aria-invalid={nameError && !clean(p1)}
-                className="h-12 text-lg"
-                value={p1}
-                maxLength={16}
-                onChange={(e) => {
-                  setP1(e.target.value);
-                  setNameError(false);
-                }}
-                onKeyDown={(e) => e.key === "Enter" && start()}
-              />
-              {mode === "local" && (
-                <Input
-                  id="p2"
-                  placeholder="Player 2"
-                  aria-invalid={nameError && !clean(p2)}
-                  className="h-12 text-lg"
-                  value={p2}
-                  maxLength={16}
-                  onChange={(e) => {
-                    setP2(e.target.value);
-                    setNameError(false);
-                  }}
-                  onKeyDown={(e) => e.key === "Enter" && start()}
-                />
-              )}
-            </div>
-            {nameError && <p className="text-sm text-bad">Enter {mode === "local" ? "both names" : "a name"} to play.</p>}
-          </Step>
-
-          <Step n={2} label="Opponent" tip="The AI always drafts its best. Difficulty sets how much help you get: every level starts with a scouting report; Easy shows everything during the draft, Hard shows nothing until the result.">
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              value={mode}
-              onValueChange={(v) => v && setMode(v as Mode)}
-              className="grid w-full grid-cols-2 items-stretch gap-2 sm:grid-cols-4"
-              spacing={2}
-              aria-label="Opponent"
-            >
-              {MODES.map((m) => (
-                <ToggleGroupItem
-                  key={m.id}
-                  value={m.id}
-                  title={m.tip}
-                  className={cn(TILE, "flex-col gap-1.5 py-3", m.id === "hard" && "data-[state=on]:border-bad data-[state=on]:bg-bad/15")}
-                >
-                  <m.icon className={cn("size-6!", m.id === "hard" && "text-bad")} />
-                  <span className="font-semibold">{m.label}</span>
-                  <span className="-mt-1 text-[0.65rem] text-muted-foreground uppercase">{m.sub}</span>
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-            {mode === "local" && (
-              <label className="flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2">
-                <span className="grid min-w-0 flex-1">
-                  <span className="text-sm font-semibold">Draft helpers</span>
-                  <span className="text-xs text-muted-foreground">
-                    Ban suggestions and counter picks. Synergy picks and the live score always show.
-                  </span>
-                </span>
-                <Switch checked={helpers} onChange={setHelpers} label="Draft helpers" />
-              </label>
             )}
-          </Step>
-
-          <Step
-            n={3}
-            label="Mode"
-            tip={
-              <>
-                Pro: {props.proInfo ?? "GRID pro matches"}
-                {props.proDates ? ` (${props.proDates})` : ""}. Solo queue: {props.soloqInfo ?? "not set up on this machine"}.
-              </>
-            }
-          >
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              value={source}
-              onValueChange={(v) => v && setSource(v as DataSource)}
-              className="grid w-full grid-cols-1 items-stretch gap-2 sm:grid-cols-2"
-              spacing={2}
-              aria-label="Mode"
-            >
-              {SOURCES.map((s) => {
-                const unavailable = s.id === "soloq" && !props.soloqInfo;
-                return (
-                  <ToggleGroupItem
-                    key={s.id}
-                    value={s.id}
-                    disabled={unavailable}
-                    title={unavailable ? "No solo queue data on this machine yet" : s.tip}
-                    className={cn(TILE, "justify-start gap-3 px-4 py-3")}
-                  >
-                    <s.icon className="size-6! text-primary" />
-                    <span className="grid text-left">
-                      <span className="text-base font-semibold">{s.label}</span>
-                      <span className="text-xs text-muted-foreground">{unavailable ? "Not set up" : s.sub}</span>
-                    </span>
-                  </ToggleGroupItem>
-                );
-              })}
-            </ToggleGroup>
-          </Step>
-
-          <Step
-            n={4}
-            label={showTeams ? "Team and side" : "Side"}
-            tip={
-              showTeams
-                ? `Scores use each team's own record: champions it wins with score higher. ${mode === "local" ? "Player 2 picks a team or leaves it on random." : "The AI plays a random pro team."} The side is Player 1's: blue picks first; red picks last.`
-                : "Blue picks first; red picks last and can counter-pick."
-            }
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              {showTeams && (
-                <div className={cn("grid min-w-0 flex-1 gap-2", friendTeams ? "basis-full grid-cols-2" : "sm:min-w-52")}>
-                  <TeamSelect
-                    label={friendTeams ? `${clean(p1) || "Player 1"}'s team` : "Your team"}
-                    showLabel={friendTeams}
-                    teams={props.teams}
-                    value={team}
-                    onChange={pickTeam}
-                    taken={friendTeams && team2 !== RANDOM ? team2 : undefined}
-                  />
-                  {friendTeams && (
-                    <TeamSelect
-                      label={`${clean(p2) || "Player 2"}'s team`}
-                      showLabel
-                      teams={props.teams}
-                      value={team2}
-                      onChange={setTeam2}
-                      taken={team}
-                      random
-                    />
-                  )}
-                </div>
-              )}
-              <ToggleGroup
-                type="single"
-                variant="outline"
-                value={side}
-                onValueChange={(v) => v && setSide(v as Side | "random")}
-                spacing={0}
-                aria-label="Side"
-                className="h-11"
-              >
-                {SIDES.map((s) => (
-                  <ToggleGroupItem
-                    key={s.id}
-                    value={s.id}
-                    title={s.tip}
-                    aria-label={s.tip}
-                    className={cn(
-                      "h-11 px-4 font-semibold data-[state=on]:bg-accent",
-                      s.id === "blue" && "text-blue-side data-[state=on]:bg-blue-side/20",
-                      s.id === "red" && "text-red-side data-[state=on]:bg-red-side/20",
-                    )}
-                  >
-                    {s.label}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-            </div>
-          </Step>
-        </section>
-      </div>
-
-      {/* leaderboard ticker */}
-      <footer className="flex items-center gap-3 border-t bg-background/60 px-4 py-2.5">
-        <span className="flex shrink-0 items-center gap-1.5 text-sm font-semibold">
-          <Trophy className="size-4 text-primary" /> Today
-          <span className="font-normal text-muted-foreground">· {source === "soloq" ? "Solo queue" : "Pro"}</span>
-        </span>
-        <div className="relative hidden min-w-0 flex-1 overflow-hidden sm:block [mask-image:linear-gradient(90deg,transparent,black_4%,black_96%,transparent)]">
-          {top.length === 0 ? (
-            <span className="text-sm text-muted-foreground">No drafts yet today. Be the first!</span>
-          ) : (
-            <div className={cn("flex w-max gap-8 text-sm motion-reduce:animate-none", top.length > 3 && "animate-marquee")}>
-              {(top.length > 3 ? [...top, ...top] : top).map((e, i) => (
-                <span key={i} className="flex items-center gap-2 whitespace-nowrap">
-                  <b className={cn("tabular-nums", i % top.length === 0 ? "text-primary" : "text-muted-foreground")}>
-                    #{(i % top.length) + 1}
-                  </b>
-                  {e.nickname}
-                  <b className="tabular-nums">{e.score.toFixed(1)}</b>
-                </span>
-              ))}
-            </div>
-          )}
+          </div>
         </div>
-        <Button variant="ghost" size="sm" className="ml-auto shrink-0" onClick={props.onLeaderboard}>
-          Leaderboard →
-        </Button>
-      </footer>
+      </section>
+
+      {/* today's board */}
+      <section className="flex min-h-0 flex-col border-t p-6 lg:border-t-0 lg:p-8">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+          <h2 className="section-heading flex items-center gap-2 text-2xl!">
+            <Trophy className="size-5 text-primary" /> Today's top 5 · {sourceLabel}
+          </h2>
+          <p className="font-display text-2xl font-bold uppercase">
+            {top[0] ? (
+              <>
+                Beat <span className="text-primary">{top[0].score.toFixed(1)}</span> to take the top spot
+              </>
+            ) : (
+              <>
+                No drafts yet today. <span className="text-primary">Set the score to beat.</span>
+              </>
+            )}
+          </p>
+        </div>
+        <ol className="mt-4 grid flex-1 auto-rows-[minmax(3.5rem,1fr)]">
+          {Array.from({ length: 5 }, (_, i) => top[i]).map((e, i) => (
+            <li key={i} className="flex items-center gap-4 border-t border-white/15 font-display font-bold sm:gap-6">
+              <span className={cn("w-10 text-5xl tabular-nums sm:w-14 lg:text-6xl", i === 0 ? "text-primary" : "text-white/30")}>{i + 1}</span>
+              <span className={cn("min-w-0 flex-1 truncate text-3xl lg:text-4xl", !e && "text-white/25")}>{e?.nickname ?? "Open"}</span>
+              <span className="text-5xl tabular-nums lg:text-6xl">{e ? e.score.toFixed(1) : ""}</span>
+            </li>
+          ))}
+        </ol>
+        <div className="flex justify-end border-t border-white/15 pt-3">
+          <Button variant="ghost" size="action" className="h-10 px-3 text-lg" onClick={props.onLeaderboard}>
+            Full leaderboard →
+          </Button>
+        </div>
+      </section>
 
       {/* small screens: Play stays pinned to the bottom */}
-      <div className="sticky bottom-0 z-20 border-t bg-card/95 p-3 backdrop-blur lg:hidden">{playButton("w-full")}</div>
+      <div className="sticky bottom-0 z-20 border-t bg-black/95 p-3 backdrop-blur lg:hidden">{playButton("w-full")}</div>
+    </div>
+  );
+}
+
+function Field(props: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid gap-1.5">
+      <span className="text-sm font-semibold text-muted-foreground">{props.label}</span>
+      {props.children}
     </div>
   );
 }
@@ -452,7 +409,7 @@ export function Start(props: {
 function Switch(props: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
     <span className="flex shrink-0 items-center gap-2">
-      <span className={cn("w-6 text-right text-xs font-semibold", props.checked ? "text-primary" : "text-muted-foreground")}>
+      <span className={cn("w-7 text-right text-sm font-semibold", props.checked ? "text-foreground" : "text-muted-foreground")}>
         {props.checked ? "On" : "Off"}
       </span>
       <button
@@ -465,13 +422,14 @@ function Switch(props: { checked: boolean; onChange: (v: boolean) => void; label
           props.onChange(!props.checked);
         }}
         className={cn(
-          "relative h-6 w-11 rounded-full border transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+          "relative h-6 w-11 rounded-full border transition-colors motion-reduce:transition-none",
           props.checked ? "border-primary bg-primary" : "border-border bg-muted",
+          FOCUS,
         )}
       >
         <span
           className={cn(
-            "absolute top-0.5 left-0.5 size-4.5 rounded-full bg-white shadow transition-transform",
+            "absolute top-0.5 left-0.5 size-4.5 rounded-full bg-white shadow transition-transform motion-reduce:transition-none",
             props.checked && "translate-x-5",
           )}
         />
@@ -480,12 +438,9 @@ function Switch(props: { checked: boolean; onChange: (v: boolean) => void; label
   );
 }
 
-const RANDOM = "random";
-
 /** A pro team picker. `taken` (the other player's team) is greyed out; `random` adds a "Random team" option. */
 function TeamSelect(props: {
   label: string;
-  showLabel: boolean;
   teams: TeamInfo[];
   value?: string;
   onChange: (id: string) => void;
@@ -493,16 +448,15 @@ function TeamSelect(props: {
   random?: boolean;
 }) {
   return (
-    <div className="grid min-w-0 gap-1">
-      {props.showLabel && <span className="truncate text-xs text-muted-foreground">{props.label}</span>}
+    <Field label={props.label}>
       <Select value={props.value} onValueChange={props.onChange}>
-        <SelectTrigger aria-label={props.label} className="h-11 w-full min-w-0">
+        <SelectTrigger aria-label={props.label} className="h-10! w-full min-w-0 rounded-none text-base">
           <SelectValue placeholder="Pick a team" />
         </SelectTrigger>
         <SelectContent>
           {props.random && (
             <SelectItem value={RANDOM}>
-              <span className="grid size-5 place-items-center rounded-full border border-dashed text-xs font-black">?</span>
+              <span className="grid size-5 place-items-center rounded-full border border-dashed text-sm font-black">?</span>
               Random team
             </SelectItem>
           )}
@@ -510,11 +464,11 @@ function TeamSelect(props: {
             <SelectItem key={t.id} value={t.id} disabled={t.id === props.taken}>
               <TeamLogo id={t.id} name={t.name} className="size-5" />
               {t.name}
-              {t.id === props.taken && <span className="text-xs text-muted-foreground">(other player)</span>}
+              {t.id === props.taken && <span className="text-sm text-muted-foreground">(other player)</span>}
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
-    </div>
+    </Field>
   );
 }

@@ -4,10 +4,12 @@ How a Draft VS game runs, and how it follows the pro (tournament) draft.
 
 ## 0. Start screen
 
-A split screen: splash art, the logo and a big **PLAY** button on the left (on small screens the art becomes a band at the top and PLAY is pinned to the bottom), and four short setup steps on the right. Longer explanations sit behind ⓘ icons. A ticker along the bottom scrolls today's top drafts for the selected mode, with a link to the full leaderboard. Press Enter anywhere to play.
+Two columns. The left one has the **DRAFT/VS** wordmark, the name field, four tiles and a big **PLAY** button; the right one shows **today's top 5** for the selected data source in large type, with "Beat N to take the top spot" (or, on an empty board, an invitation to set the score to beat) and a link to the full leaderboard. On small screens the columns stack and PLAY is pinned to the bottom. Press Enter anywhere to play; with a name missing, the field asks for one and the game doesn't start. Your last choices are kept for Play again and when you come back to Start.
+
+Team, side and data source keep their defaults and sit in one compact row under PLAY ("Cloud9 Kia · Random side · Pro draft"); **Change** opens it in place.
 
 1. **Name** (two names in vs Friend).
-2. **Opponent:** AI Easy, Normal or Hard, or a Friend on the same screen. **The AI always drafts at full strength** (it counters you, bans your best options and makes its best lane trades); difficulty only sets how much help you get:
+2. **Opponent (four tiles, one choice):** AI Easy ("Full help"), Normal ("Some help", the default) or Hard ("No help"), or Friend ("Two players") on the same screen. Friend adds a second name field beside the first. **The AI always drafts at full strength** (it counters you, bans your best options and makes its best lane trades); difficulty only sets how much help you get:
 
    | | Scouting report before the draft (Pro) | Scouting panels | Suggested bans | Live draft score |
    |---|---|---|---|---|
@@ -19,12 +21,12 @@ A split screen: splash art, the logo and a big **PLAY** button on the left (on s
 
    Champion cards (win rate, pick rate, matchup hints, team records) look the same on every level, except vs Friend with helpers off.
 
-   **Draft helpers (vs Friend only).** An on/off switch under Opponent, on by default and remembered for the next game. Off hides the ban suggestions (Suggested bans, "Their comfort picks · ban these", Most banned) and the counter-pick info (▲/▼ matchup hints on cards, Answers to their picks, Struggles against, Strongest now). Best partners (synergy with your picks), "Your comfort picks · protect" and the live score stay.
-3. **Mode:**
+   **Draft helpers (vs Friend only).** An on/off switch under the tiles, on by default and remembered for the next game. Off hides the ban suggestions (Suggested bans, "Their comfort picks · ban these", Most banned) and the counter-pick info (▲/▼ matchup hints on cards, Answers to their picks, Struggles against, Strongest now). Best partners (synergy with your picks), "Your comfort picks · protect" and the live score stay.
+3. **Data source** (in the compact row):
    - **Pro** uses pro matches from LCK, LEC, LTA and LCS (GRID data): the pro meta, comfort and flex picks.
    - **Solo queue** uses Ranked Solo/Duo games played by Diamond+ players (Riot API): what wins in high-elo ranked. It's only selectable when solo queue stats have been built on the machine (`npm run crawl-soloq`, then `npm run stats-soloq`).
    - Win rates, matchups, the role filter and the AI all use the chosen data. Each has its own leaderboard, because the scores come from different games.
-4. **Team and side:**
+4. **Team and side** (in the compact row):
    - **Team (Pro only):** you play as a pro team, **Cloud9 by default** (any team with at least 30 games can be chosen), against a **random pro team** picked each game (shown as "?" until you press PLAY). In vs AI, the AI is that team.
      - **vs Friend:** each player has a team picker. Player 2 can pick any team (same list) or leave it on **Random team**, the default. The two players can't pick the same team: the other player's team is greyed out, and if Player 1 takes Player 2's team, Player 2 goes back to random. Both choices are kept for the next game. The side choice is still Player 1's; Player 2 plays the other side.
      - Scores use each team's own record (all patches). A champion your team wins with scores higher than its general win rate (pulled toward the general rate, so 2–0 counts less than 18–6).
