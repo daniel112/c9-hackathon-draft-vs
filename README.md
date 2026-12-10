@@ -66,7 +66,19 @@ docker run --rm -p 8080:80 draft-vs      # http://localhost:8080
 
 - Rebuild the image after `npm run stats` to pick up new numbers.
 - Solo queue draft needs the published data site at build time: `--build-arg VITE_SOLOQ_URL=https://<project>-data.web.app` (and optionally `VITE_SOLOQ_REGION`). Without it, that option is greyed out. `.env` is never copied into the image.
-- For the booth or a local machine only. Don't host the container on a public URL: it serves GRID-derived stats, and the organizers only allowed committing them, not publishing them.
+- The site is open, with no password. It serves only the aggregated stats committed to the repo (`stats.json`, `positions.json`), never raw GRID data.
+
+### Deploying (Cloud Run)
+
+The hosted app runs this container on Cloud Run:
+
+```bash
+sh scripts/deploy-cloud-run.sh --build-arg VITE_SOLOQ_URL=https://c9-hackathon-data.web.app
+```
+
+- Needs `gcloud` (signed in), Docker, and billing on the GCP project. Settings: `GCP_PROJECT` (default `c9-hackathon`), `GCP_REGION` (`us-central1`), `SERVICE` (`draft-vs`). Arguments after the script name go to `docker build`.
+- The service is public (unauthenticated requests allowed). The script prints the URL at the end.
+- The solo queue data site stays on Firebase Hosting and stays public: it's Riot API data, not GRID data.
 
 The UI uses [shadcn/ui](https://ui.shadcn.com) with the Cloud9 colours (C9 Blue `#00aeef`, white, grey `#b3b3b3`, black). Each screen has its own URL (`/`, `/draft`, `/result`, `/leaderboard`), so the browser back button works.
 

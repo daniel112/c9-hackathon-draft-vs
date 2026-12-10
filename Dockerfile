@@ -7,9 +7,11 @@
 # Solo queue draft (optional): pass the published data site at build time, e.g.
 #   docker build --build-arg VITE_SOLOQ_URL=https://<project>-data.web.app -t draft-vs .
 #
-# Don't host this image on a public URL: it serves GRID-derived stats (see CLAUDE.md → Data license rules).
+# The site is open (no password). It serves only the aggregated stats allowed in the repo, never raw
+# GRID data (see CLAUDE.md → Data license rules). Deploy: scripts/deploy-cloud-run.sh.
 
-FROM node:24-alpine AS build
+# The build output is static, so build natively even when the image targets another platform.
+FROM --platform=$BUILDPLATFORM node:24-alpine AS build
 WORKDIR /app
 # Install first, from the manifests only, so code changes don't reinstall dependencies.
 COPY package.json package-lock.json ./

@@ -14,11 +14,11 @@ The organizers confirmed on Discord that results which are transformed and aggre
 | `generated/positions.json` | **Yes** | Pooled positions, death spots and map coordinates, plus `tracks`: 24 paths per side and lane, one point a minute, with no game, series, player or team attached. The team decided `tracks` also fall under the ruling. |
 | `generated/cache/` (`draft-*`, `pos-*`) | No | One file per series, such as the exact draft of every game: the source reformatted. |
 | GRID event files, `meta/*.csv` copies, databases | No | Raw data. |
-| `apps/booth/dist/` | No | Build output. It also contains `stats.json`, and the rule against public hosting still applies. |
+| `apps/booth/dist/` | No | Build output. It also contains `stats.json`; it's served only by the hosted app's container. |
 | `generated/icons/` | **Yes** | Riot's public Data Dragon and CommunityDragon art (champion squares, splash art, lane icons, minimap) and `ddragon.json`. Not GRID data, so the ruling isn't needed; covered by Riot's policies for free fan projects. About 24 MB. |
 | Solo queue files | No | Riot API match data, covered by Riot's policies, not this ruling. |
 
-Any new output must pass the same test and be added explicitly to `.gitignore`'s exceptions and to `ALLOWED` in [`scripts/check-no-data.sh`](../scripts/check-no-data.sh). Committing is the only exception: derived stats are still never uploaded or hosted publicly.
+Any new output must pass the same test and be added explicitly to `.gitignore`'s exceptions and to `ALLOWED` in [`scripts/check-no-data.sh`](../scripts/check-no-data.sh). Derived stats are committed and served by the hosted app's container; they are never uploaded anywhere else.
 
 ## At a glance
 
