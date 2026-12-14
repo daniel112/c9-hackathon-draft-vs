@@ -337,15 +337,19 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
     return m;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panels, draft, actingSide, step?.type, assist.counters, paused, !!trade]);
-  /** The champion grid shows whole rows only: its height is measured and rounded down to whole cards. */
-  const [gridHeight, setGridHeight] = useState<number>();
+  /**
+   * The champion grid shows whole rows only and fills its column: it fits as many rows of at least `CARD_H`
+   * as the height allows, then stretches them to use all of it (so it lines up with the scouting rails).
+   */
+  const [gridRows, setGridRows] = useState<{ height: number; rowH: number }>();
   const gridObserver = useRef<ResizeObserver>(undefined);
   const gridBox = useCallback((el: HTMLDivElement | null) => {
     gridObserver.current?.disconnect();
     if (!el) return;
     const ro = new ResizeObserver(() => {
-      const rows = Math.max(1, Math.floor((el.clientHeight + 8) / (CARD_H + 8)));
-      setGridHeight(rows * (CARD_H + 8) - 8);
+      const h = el.clientHeight;
+      const rows = Math.max(1, Math.floor((h + 8) / (CARD_H + 8)));
+      setGridRows({ height: Math.max(h, CARD_H), rowH: Math.max(CARD_H, (h - 8 * (rows - 1)) / rows) });
     });
     ro.observe(el);
     gridObserver.current = ro;
@@ -619,7 +623,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                 <div ref={gridBox} className="min-h-0 flex-1">
                   <div
                     className="grid snap-y snap-mandatory grid-cols-[repeat(auto-fill,minmax(140px,1fr))] content-start gap-2 overflow-y-auto pr-2"
-                    style={{ height: gridHeight, gridAutoRows: CARD_H }}
+                    style={{ height: gridRows?.height, gridAutoRows: gridRows?.rowH ?? CARD_H }}
                   >
                     {visible.length === 0 && (
                       <div className="col-span-full grid justify-items-center gap-2 py-8">
@@ -641,7 +645,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                             onClick={() => setHovered(c)}
                             aria-pressed={hovered === c}
                             className={cn(
-                              "grid size-full content-start justify-items-center gap-0.5 border bg-card px-1.5 pt-2 pb-1.5 text-center outline-none",
+                              "grid size-full content-center justify-items-center gap-0.5 border bg-card px-1.5 py-1.5 text-center outline-none",
                               "enabled:hover:border-white/40 enabled:hover:bg-muted focus-visible:ring-3 focus-visible:ring-selection/50 disabled:cursor-default",
                               taken ? "border-border opacity-25 grayscale" : hint?.tone === "bad" && hint.ban ? "border-bad/60" : "border-border",
                               hovered === c && !taken && "border-2 border-selection bg-selection/10",
@@ -1492,10 +1496,22 @@ function ScoutingReport(props: {
         className={cn("grid content-start gap-4 rounded-xl border-t-4 bg-background/40 p-4", side === "blue" ? "border-t-blue-side" : "border-t-red-side")}
       >
         <div className="flex items-center gap-3">
-          <TeamLogo id={team} name={idx.teamName(team)} className="size-10" />
-          <div className="min-w-0">
-            <div className="truncate font-heading text-xl font-black uppercase">{idx.teamName(team)}</div>
-            <div className={cn("text-xs", sideText(side))}>{mine ? "Your team" : "Opponent"} · {side === "blue" ? "Blue side, picks first" : "Red side, picks last"}</div>
+          <TeamLogo id={team} name={idx.teamName(team)} className="size-12 shrink-0" />
+          <div className="grid min-w-0 gap-1">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="truncate font-display text-3xl leading-none font-bold uppercase">{idx.teamName(team)}</span>
+              {/* Same badge as the team plates in the draft: which team is yours, in its colour. */}
+              <span
+                className={cn(
+                  "shrink-0 border-2 px-2 font-display text-xl leading-7 font-extrabold tracking-wider uppercase",
+                  side === "blue" ? "border-blue-side" : "border-red-side",
+                  mine ? cn("text-background", side === "blue" ? "bg-blue-side" : "bg-red-side") : sideText(side),
+                )}
+              >
+                {mine ? "You" : "AI"}
+              </span>
+            </div>
+            <div className={cn("text-sm font-semibold", sideText(side))}>{side === "blue" ? "Blue side · picks first" : "Red side · picks last"}</div>
           </div>
         </div>
         <ScoutList
