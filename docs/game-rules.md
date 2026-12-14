@@ -9,7 +9,7 @@ Two columns. The left one has the **DRAFT/VS** wordmark, the name field, four ti
 Team, side and data source keep their defaults and sit in one compact row under PLAY ("Cloud9 Kia · Random side · Pro draft"); **Change** opens it in place.
 
 1. **Name** (two names in vs Friend).
-2. **Opponent (four tiles, one choice):** AI Normal ("Full help · No clock"), Hard ("Some help · 45 s turns", the default) or Pro ("No help · 30 s turns"), or Friend ("Two players · 30 s turns") on the same screen. Friend adds a second name field beside the first. **The AI always drafts at full strength** (it counters you, bans your best options and makes its best lane trades); difficulty only sets your clock and how much help you get:
+2. **Opponent (four tiles, one choice):** AI Normal ("Full help · No clock", the default), Hard ("Some help · 45 s turns") or Pro ("No help · 30 s turns"), or Friend ("Two players · 30 s turns") on the same screen. Friend adds a second name field beside the first. **The AI always drafts at full strength** (it counters you, bans your best options and makes its best lane trades); difficulty only sets your clock and how much help you get:
 
    | | Pick/ban clock | Scouting report before the draft (Pro) | Good picks right now / Best bans | Their weak spots / comfort picks (Solo queue: strongest / most banned) | Draft score panel | "Into" tile on the hover line |
    |---|---|---|---|---|---|---|
@@ -41,7 +41,7 @@ The patch is picked at random from patches with at least 30 games in the chosen 
 
 **Matchup intro (Pro draft vs AI: Normal, Hard, Pro).** After PLAY, a full-screen cinematic: your team on one side (logo, name, side, record in the data, your name), a big VS, and a roulette of pro teams on the other side that spins, slows down and lands on your random opponent, then shows its side and record. It continues to the draft by itself about two seconds after the reveal (about 6 seconds in all); click, Enter, Space or Skip to go straight on. The draft clock and the AI wait until it's over. vs Friend and solo queue drafts skip it.
 
-**Scouting period (every AI level, Pro draft only).** Before the first ban, the middle of the screen shows a scouting report with no clock: each team's comfort picks (yours "you're best with these", theirs "ban these") and the champions each team struggles against (yours "watch out for these", theirs "pick these"), plus three tips. Nothing happens until you press **START DRAFT** (or Enter); then the first turn's clock starts (Normal has no clock, and the report says so). vs Friend and solo queue drafts start straight away.
+**Scouting period (every AI level, Pro draft only).** Before the first ban, the middle of the screen shows a scouting report with no clock. Each team is headed by its logo, name, the same **YOU** / **AI** badge as in the draft and its side ("Blue side · picks first"), then each team's comfort picks (yours "you're best with these", theirs "ban these") and the champions each team struggles against (yours "watch out for these", theirs "pick these"), plus three tips. Nothing happens until you press **START DRAFT** (or Enter); then the first turn's clock starts (Normal has no clock, and the report says so). vs Friend and solo queue drafts start straight away.
 
 Pro draft order, 20 steps. Each human turn has **45 seconds on Hard** and **30 seconds on Pro and vs Friend** (real draft time). **Normal has no clock**: no timer bar draining, no countdown or red warnings, and nothing is ever locked in for you; lock in with the button or Enter when you're ready.
 

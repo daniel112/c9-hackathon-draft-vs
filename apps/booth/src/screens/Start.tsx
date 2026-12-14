@@ -73,7 +73,8 @@ export function Start(props: {
 }) {
   const [p1, setP1] = useState(props.initial?.nicknames.blue ?? "");
   const [p2, setP2] = useState(props.initial?.mode === "local" ? props.initial.nicknames.red : "");
-  const [mode, setMode] = useState<Mode>(props.initial?.mode ?? "normal");
+  // Default: the "easy" id, shown as Normal (full help, no clock), so a first-timer starts with every hint.
+  const [mode, setMode] = useState<Mode>(props.initial?.mode ?? "easy");
   const [source, setSource] = useState<DataSource>(props.initial?.source === "soloq" && props.soloqInfo ? "soloq" : "pro");
   const [side, setSide] = useState<Side | "random">(props.initial?.side ?? "random");
   const [team, setTeam] = useState<string | undefined>(props.initial?.team ?? props.defaultTeam);
