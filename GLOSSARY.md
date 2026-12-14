@@ -18,7 +18,7 @@ Who drafts the other side: the AI or a Friend on the same screen.
 _Avoid_: Local, Mode
 
 **Help level**:
-How much assistance the player sees during a draft against the AI: Easy, Normal or Hard. The AI drafts at full strength on every level. The Leaderboard's Help level column shows "Friend" for two-player drafts.
+How much assistance the player sees during a draft against the AI: Normal, Hard or Pro. The AI drafts at full strength on every level. The Leaderboard's Help level column shows "Friend" for two-player drafts.
 _Avoid_: Difficulty, Opponent, Mode
 
 ### Draft
@@ -35,9 +35,9 @@ _Avoid_: Confirm, Ready
 The untimed pre-draft summary of both teams' comfort picks and weak matchups.
 _Avoid_: Scouting (on its own)
 
-**Scout panel**:
-The side panel during the draft that lists picks and bans worth considering for one team.
-_Avoid_: Scouting, scouting report
+**Stat panel**:
+One of the panels in the scouting columns beside the champion cards during the draft: Good picks right now / Best bans and the draft score (yours, left), the other team's weak spots, comfort picks and answers to their picks (theirs, right).
+_Avoid_: Scout panel, scouting panel, scouting report
 
 **Comfort pick**:
 A champion a team has a strong record on.
