@@ -57,9 +57,37 @@ const OBJECTIVE_PIT: Partial<Record<NonNullable<SimEvent["kind"]>, string>> = {
  * Where a role stands at a minute. With tracks, each champion (salt) follows one real player's
  * game, so movement is coherent (including lane swaps); otherwise a sample from that minute.
  */
-export function rolePosition(pos: PositionsFile, side: Side, lane: Lane, minute: number, salt: string | number): MapPoint {
-  const tracks = pos.tracks?.[`${side}|${lane}`];
-  if (tracks?.length) {
+/**
+ * Whether a path has a real sample at least every `MAX_PATH_GAP` minutes up to `until`. Paths are -1 where the
+ * feed had no sample: after their game ended, and in a few games for 10–20 minutes mid-game. Holding the last
+ * point over a gap like that froze champions on the map (often in base).
+ */
+const MAX_PATH_GAP = 2;
+const covers = (t: number[], until: number) => {
+  let gap = 0;
+  for (let m = 0; m <= until; m++) {
+    gap = m < t.length / 2 && t[2 * m]! >= 0 ? 0 : gap + 1;
+    if (gap > MAX_PATH_GAP) return false;
+  }
+  return true;
+};
+
+export function rolePosition(
+  pos: PositionsFile,
+  side: Side,
+  lane: Lane,
+  minute: number,
+  salt: string | number,
+  /** the last minute the champion will be shown at (the sim's length) */
+  until = minute,
+): MapPoint {
+  const all = pos.tracks?.[`${side}|${lane}`];
+  if (all?.length) {
+    // Only real games with samples all the way to this one's end (see `covers`). If none lasted that long, a
+    // path with samples up to this minute (the champion switches path, late in a very long game).
+    const whole = all.filter((t) => covers(t, until));
+    const sofar = all.filter((t) => covers(t, minute));
+    const tracks = whole.length ? whole : sofar.length ? sofar : all;
     const t = tracks[hash(salt, side, lane) % tracks.length]!;
     const n = t.length / 2;
     for (let dm = 0; dm < n; dm++)
@@ -112,6 +140,7 @@ export function minimapFrame(pos: PositionsFile, d: DraftState, events: SimEvent
   const done = events.slice(0, shown);
   const current = done.at(-1);
   const minute = current?.minute ?? 0;
+  const end = events.at(-1)?.minute ?? minute;
   const destroyed = new Set(done.flatMap((e) => e.structures ?? []));
 
   const champions: MapChampion[] = [];
@@ -119,7 +148,7 @@ export function minimapFrame(pos: PositionsFile, d: DraftState, events: SimEvent
     for (const lane of LANES) {
       const champ = d.teams[side].picks[lane];
       if (!champ) continue;
-      const p = rolePosition(pos, side, lane, minute, `${seed}|${champ}`);
+      const p = rolePosition(pos, side, lane, minute, `${seed}|${champ}`, end);
       champions.push({ champ, side, lane, x: p.x, y: p.y, alive: true, active: false });
     }
 

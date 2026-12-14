@@ -103,3 +103,19 @@ describe("live objectives", () => {
     expect(liveObjectives(early, 1, 14)).not.toContain("herald");
   });
 });
+
+describe("champion paths", () => {
+  // Two made-up paths for blue mid: a 3-minute game ending in base, and a 6-minute one.
+  const short = [100, 100, 200, 200, 0, 0];
+  const long = [100, 100, 200, 200, 300, 300, 400, 400, 500, 500, 600, 600];
+  const padded = [...short, -1, -1, -1, -1, -1, -1]; // a 3-minute game padded to 6 minutes
+  const holed = [100, 100, -1, -1, -1, -1, -1, -1, 0, 0, 0, 0]; // no samples for 3 minutes mid-game
+  const withTracks: PositionsFile = { ...pos, tracks: { "blue|mid": [short, padded, holed, long] } };
+
+  it("only uses real games with samples to the simulated game's end, so nobody freezes", () => {
+    for (let salt = 0; salt < 20; salt++) {
+      expect(rolePosition(withTracks, "blue", "mid", 5, salt, 5)).toEqual({ x: 600, y: 600 });
+      expect(rolePosition(withTracks, "blue", "mid", 4, salt, 5)).toEqual({ x: 500, y: 500 });
+    }
+  });
+});

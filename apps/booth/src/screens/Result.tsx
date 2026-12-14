@@ -199,8 +199,8 @@ export function Result(props: {
                     <div
                       className={cn(
                         "relative border-2 border-transparent",
-                        award === "MVP" && "border-selection",
-                        award === "ACE" && "border-muted-foreground",
+                        award === "MVP" && "border-mvp",
+                        award === "ACE" && "border-ace",
                       )}
                       title={line ? `${name}: ${line.kills}/${line.deaths}/${line.assists}` : name}
                     >
@@ -209,7 +209,7 @@ export function Result(props: {
                         <span
                           className={cn(
                             "absolute inset-x-0 -bottom-0.5 text-center font-display text-sm leading-4 font-extrabold tracking-wider text-black",
-                            award === "MVP" ? "bg-selection" : "bg-muted-foreground",
+                            award === "MVP" ? "bg-mvp" : "bg-ace",
                           )}
                         >
                           {award}

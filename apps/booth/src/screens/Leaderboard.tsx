@@ -68,7 +68,7 @@ export function Leaderboard(props: { onBack: () => void; champions: ChampionInfo
                 <TableHead className="section-heading">Player</TableHead>
                 <TableHead className="section-heading text-right">Draft score</TableHead>
                 <TableHead className="section-heading">Result</TableHead>
-                <TableHead className="section-heading">Help level</TableHead>
+                <TableHead className="section-heading">Mode</TableHead>
                 <TableHead className="section-heading">Patch</TableHead>
                 <TableHead className="section-heading">Champions</TableHead>
               </TableRow>
@@ -114,8 +114,8 @@ export function Leaderboard(props: { onBack: () => void; champions: ChampionInfo
                                 <div
                                   className={cn(
                                     "border-2 border-transparent",
-                                    award === "MVP" && "border-selection",
-                                    award === "ACE" && "border-muted-foreground",
+                                    award === "MVP" && "border-mvp",
+                                    award === "ACE" && "border-ace",
                                   )}
                                 >
                                   <ChampionIcon id={idByName.get(name)} name={name} className="size-9 rounded-none text-sm" />
@@ -124,7 +124,7 @@ export function Leaderboard(props: { onBack: () => void; champions: ChampionInfo
                                   <span
                                     className={cn(
                                       "w-full text-center font-display text-sm leading-4 font-extrabold tracking-wider text-black",
-                                      award === "MVP" ? "bg-selection" : "bg-muted-foreground",
+                                      award === "MVP" ? "bg-mvp" : "bg-ace",
                                     )}
                                   >
                                     {award}

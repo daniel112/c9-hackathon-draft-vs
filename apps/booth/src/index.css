@@ -93,6 +93,9 @@
     --blue-side: var(--c9-blue);
     --red-side: #ff4d5e;
     --good: #3ddc97;
+    /* MVP (gold) and ACE (purple) awards after the simulated game, as in League's end-of-game screen */
+    --mvp: #f2c14e;
+    --ace: #a970ff;
     --bad: #ff4d5e;
 
     --chart-1: var(--c9-blue);
@@ -118,6 +121,8 @@
     --color-red-side: var(--red-side);
     --color-good: var(--good);
     --color-bad: var(--bad);
+    --color-mvp: var(--mvp);
+    --color-ace: var(--ace);
 }
 
 @layer base {

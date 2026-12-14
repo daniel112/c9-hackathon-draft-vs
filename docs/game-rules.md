@@ -116,7 +116,7 @@ The final lanes are scored ([how scoring works](data.md#draft-score-and-win-chan
 
 In a **Pro draft**, the simulated game plays on a Summoner's Rift minimap: champions move like real pro players in their role did at that minute, gather for each fight or objective, and towers grey out as they fall. A clock and kill score sit in the corners, and the play-by-play runs alongside and follows the newest event (scroll up to read back; it stops following until you scroll back down).
 
-**MVP and ACE.** When the game ends, each champion shows its kills/deaths/assists. The best performer on the winning team is the **MVP** (white frame) and the best on the losing team is the **ACE** (grey frame). Performance counts kills ×3, assists ×1.5, minus deaths, plus objectives and towers taken. The leaderboard shows your MVP (if you won) or ACE (if you lost) the same way in your row's champions.
+**MVP and ACE.** When the game ends, each champion shows its kills/deaths/assists. The best performer on the winning team is the **MVP** (gold frame) and the best on the losing team is the **ACE** (purple frame). Performance counts kills ×3, assists ×1.5, minus deaths, plus objectives and towers taken. The leaderboard shows your MVP (if you won) or ACE (if you lost) the same way in your row's champions.
 
 **Objectives on the map.** Like in a real game, the Drake, Void Grubs, Rift Herald, Baron and the Elder Dragon appear in their pits when they spawn and disappear when a team takes them: Drakes at 5:00 and 5 minutes after each take until a team has four (its Dragon Soul), then the Elder 6 minutes later; Grubs at 6:00 (gone at 15:00); the Herald at 15:00 (gone when Baron spawns); Baron at 25:00 and 6 minutes after each take.
 
