@@ -291,8 +291,14 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
    * when banning, the opposing team's, so you can see what they play.
    */
   const viewTeam = session.teamIds?.[banning ? enemyOf(actingSide) : actingSide];
+  /**
+   * On the AI's turn the player can still click champions to read their numbers (a peek: no Lock in).
+   * The banner shows the peek, from the player's side as if picking; otherwise the hover being previewed.
+   */
+  const peek = isAiTurn && !paused && hovered && !draft.taken.includes(hovered) ? hovered : undefined;
+  const bannerChamp = peek ?? shownHover;
   /** The banner's point of view: the drafting side on a pick, the other side on a ban (what they'd do with it). */
-  const bannerView: Side = step?.type === "ban" ? enemyOf(step.side) : (step?.side ?? actingSide);
+  const bannerView: Side = peek ? actingSide : step?.type === "ban" ? enemyOf(step.side) : (step?.side ?? actingSide);
   const visible = filterPool(idx, draft, { query, position, team: teamPool ? viewTeam : undefined });
 
   const phaseLabel = scouting
@@ -419,8 +425,8 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
             <>
               <StatsBanner
                 banner={
-                  shownHover
-                    ? championBanner(idx, draft, shownHover, {
+                  bannerChamp
+                    ? championBanner(idx, draft, bannerChamp, {
                         view: bannerView,
                         whose: bannerView === actingSide ? "your" : "their",
                         team: session.source === "pro" ? session.teamIds?.[bannerView] : undefined,
@@ -428,7 +434,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                       })
                     : undefined
                 }
-                prompt={humanTurn ? `Click a champion to see its numbers before you ${step.type}.` : "The AI is choosing…"}
+                prompt={humanTurn ? `Click a champion to see its numbers before you ${step.type}.` : "The AI is choosing… Click any champion to see its numbers."}
               />
               {/* Room for the stat panels (#14). */}
               <div className="min-h-0 flex-1" aria-hidden />
@@ -444,14 +450,14 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                       aria-label="Search champion"
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
-                      disabled={!humanTurn}
+                      disabled={paused}
                     />
                   </div>
                   {viewTeam && (
                     <button
                       type="button"
                       aria-pressed={teamPool}
-                      disabled={!humanTurn}
+                      disabled={paused}
                       onClick={() => setTeamPool(!teamPool)}
                       className={cn(FILTER, "shrink-0 gap-2 px-3 whitespace-nowrap", teamPool && FILTER_ON)}
                     >
@@ -472,7 +478,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                   type="single"
                   value={position}
                   onValueChange={(v) => v && setPosition(v as Lane | "all")}
-                  disabled={!humanTurn}
+                  disabled={paused}
                   aria-label="Filter by position"
                   spacing={1}
                   className="justify-self-end"
@@ -494,8 +500,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                   The height is always a whole number of rows and scrolling snaps to rows, so half a row never shows. */}
               <div
                 className={cn(
-                  "grid h-76 shrink-0 snap-y snap-mandatory grid-cols-[repeat(auto-fill,minmax(96px,1fr))] content-start gap-2 overflow-y-auto pr-2 transition-opacity [@media(min-height:960px)]:h-102",
-                  !humanTurn && "opacity-40",
+                  "grid h-76 shrink-0 snap-y snap-mandatory grid-cols-[repeat(auto-fill,minmax(96px,1fr))] content-start gap-2 overflow-y-auto pr-2 [@media(min-height:960px)]:h-102",
                 )}
               >
                 {visible.length === 0 && (
@@ -511,9 +516,9 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                     <button
                       type="button"
                       data-champ={c}
-                      disabled={taken || !humanTurn}
+                      // Clickable on the AI's turn too, to read a champion's numbers; only the Lock in button locks in.
+                      disabled={taken || paused}
                       onClick={() => setHovered(c)}
-                      onDoubleClick={() => act(c)}
                       aria-pressed={hovered === c}
                       className={cn(
                         "grid size-full content-start justify-items-center gap-1 border border-transparent p-1 outline-none",
@@ -527,7 +532,8 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                     </button>
                     {hovered === c && humanTurn && !taken && (
                       // Lock in sits on the champion you clicked (a sibling, since the cell itself is a button).
-                      <Button size="action" onClick={lockIn} className="absolute inset-x-0 bottom-0 h-7 gap-1 px-1 text-base">
+                      // The second click of a double-click on the cell lands here (detail 2): it doesn't lock in.
+                      <Button size="action" onClick={(e) => e.detail < 2 && lockIn()} className="absolute inset-x-0 bottom-0 h-7 gap-1 px-1 text-base">
                         Lock in {step.type}
                       </Button>
                     )}

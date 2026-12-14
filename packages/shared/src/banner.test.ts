@@ -68,7 +68,7 @@ describe("championBanner", () => {
       expect(t.value).toBeUndefined();
       expect(t.tone).toBeUndefined();
     }
-    expect(tile(b, "winRate").label).toBe("Win rate · no games");
+    expect(tile(b, "winRate").label).toBe("Pro win rate · no games");
     expect(tile(b, "team").label).toBe("Team One · never played");
     expect(tile(b, "partner").label).toBe("With your picks · no games together");
   });
