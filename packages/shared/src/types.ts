@@ -108,7 +108,15 @@ export interface GameTempo {
   fightsAt: number[];
   /** how often each fight result happened */
   fightSizes: { a: number; b: number; count: number }[];
+  /**
+   * Objective and tower timing: for each kind, one entry per occurrence in a game (1st, 2nd, …): in how many
+   * games it happened and a histogram of the minute (index = minute). Towers count both teams' in game order;
+   * Void Grubs killed within a minute of each other count as one take.
+   */
+  objectives?: Partial<Record<TempoObjective, { games: number; minutes: number[] }[]>>;
 }
+
+export type TempoObjective = "grubs" | "dragon" | "elder" | "herald" | "atakhan" | "baron" | "tower";
 
 // ---------- draft ----------
 

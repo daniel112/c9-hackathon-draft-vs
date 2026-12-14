@@ -1,4 +1,4 @@
-import type { ChampId, DraftState, GameTempo, Side, SimEvent, SimEventKind, SimResult } from "./types";
+import type { ChampId, DraftState, GameTempo, Side, SimEvent, SimEventKind, SimResult, TempoObjective } from "./types";
 import { LANES } from "./types";
 import type { StatsIndex } from "./stats";
 import { createRng } from "./rng";
@@ -21,6 +21,19 @@ const FALLBACK_TEMPO: GameTempo = {
     { a: 4, b: 1, count: 2 },
     { a: 5, b: 0, count: 1 },
   ],
+};
+/** The order objective kinds are scheduled in (they draw from the RNG, so the order keeps replays the same). */
+const OBJECTIVE_ORDER: TempoObjective[] = ["grubs", "dragon", "herald", "atakhan", "baron", "elder", "tower"];
+/** Minutes before the same objective can be taken again. */
+const RESPAWN_MIN: Partial<Record<TempoObjective, number>> = { dragon: 5, elder: 6, baron: 6, grubs: 1, herald: 1, atakhan: 1 };
+/** How each objective shows in the play-by-play, and its gold (thousands). */
+const OBJECTIVE_PLAY: Record<Exclude<TempoObjective, "tower">, { kind: SimEventKind; name: string; first?: string; gold: number }> = {
+  grubs: { kind: "grubs", name: "Void Grubs", gold: 0.6 },
+  dragon: { kind: "dragon", name: "a Drake", first: "the first Drake", gold: 0.4 },
+  elder: { kind: "dragon", name: "the Elder Dragon", gold: 1.5 },
+  herald: { kind: "herald", name: "Rift Herald", gold: 0.5 },
+  atakhan: { kind: "atakhan", name: "Atakhan", gold: 0.8 },
+  baron: { kind: "baron", name: "Baron Nashor", gold: 1.5 },
 };
 /** Gold (thousands) per kill. */
 const KILL_GOLD = 0.3;
@@ -101,26 +114,54 @@ export function simulateGame(idx: StatsIndex, d: DraftState, blueWinChance: numb
     });
   };
 
-  // Game length from real games (at least long enough for the scripted Baron).
+  // Game length from real games (with the old fixed script, at least long enough for its Baron).
+  const real = tempo.objectives && Object.keys(tempo.objectives).length ? tempo.objectives : undefined;
   const gamesAt = tempo.gamesAt;
   const total = gamesAt[0] || 1;
   const u = rng.next();
   let length = 1;
   while (length < gamesAt.length - 1 && (gamesAt[length + 1] ?? 0) / total > u) length++;
-  const plannedEnd = clamp(length, 28, 45);
+  const plannedEnd = clamp(length, real ? 20 : 28, 45);
 
   // Every play, scheduled first and then run in time order.
   const plays: { minute: number; run: () => void }[] = [];
   const at = (minute: number, run: (m: number) => void) => plays.push({ minute, run: () => run(minute) });
-  at(6, (m) => objective(m, "grubs", "Void Grubs", 0.6));
-  at(6 + rng.int(3), (m) => objective(m, "dragon", "the first Drake", 0.4));
-  at(14 + rng.int(3), (m) => tower(m, "takes the first Tower"));
-  at(15 + rng.int(4), (m) => objective(m, "herald", "Rift Herald", 0.5));
-  for (let i = 0; i < 1 + rng.int(3); i++) at(16 + rng.int(9), (m) => tower(m));
-  at(19 + rng.int(4), (m) => objective(m, "dragon", "a Drake", 0.4));
-  at(21 + rng.int(4), (m) => objective(m, "atakhan", "Atakhan", 0.8));
-  for (let i = 0; i < 1 + rng.int(2); i++) at(25 + rng.int(6), (m) => tower(m));
-  at(26 + rng.int(Math.max(1, plannedEnd - 27)), (m) => objective(m, "baron", "Baron Nashor", 1.5));
+  if (real) {
+    // Objectives and towers at real times: for each kind, its 1st, 2nd, … occurrence happens as often as in
+    // real games that had the one before, at a minute drawn from when it really happened (after the previous
+    // one plus the respawn time). Anything that would land after the game ends doesn't happen.
+    const games = gamesAt[0] || 1;
+    for (const kind of OBJECTIVE_ORDER) {
+      const list = real[kind] ?? [];
+      let prev = -Infinity;
+      for (let n = 0; n < list.length; n++) {
+        const entry = list[n]!;
+        const before = n === 0 ? games : list[n - 1]!.games;
+        if (!before || rng.next() >= entry.games / before) break;
+        const from = prev + (RESPAWN_MIN[kind] ?? 0);
+        const minute = drawMinute(rng.next, entry.minutes, from);
+        if (minute === undefined || minute >= plannedEnd - 1) break;
+        prev = minute;
+        const first = n === 0;
+        if (kind === "tower") at(minute, (m) => tower(m, first ? "takes the first Tower" : undefined));
+        else {
+          const o = OBJECTIVE_PLAY[kind];
+          at(minute, (m) => objective(m, o.kind, first && o.first ? o.first : o.name, o.gold));
+        }
+      }
+    }
+  } else {
+    // No real timing in these stats: the old fixed script.
+    at(6, (m) => objective(m, "grubs", "Void Grubs", 0.6));
+    at(6 + rng.int(3), (m) => objective(m, "dragon", "the first Drake", 0.4));
+    at(14 + rng.int(3), (m) => tower(m, "takes the first Tower"));
+    at(15 + rng.int(4), (m) => objective(m, "herald", "Rift Herald", 0.5));
+    for (let i = 0; i < 1 + rng.int(3); i++) at(16 + rng.int(9), (m) => tower(m));
+    at(19 + rng.int(4), (m) => objective(m, "dragon", "a Drake", 0.4));
+    at(21 + rng.int(4), (m) => objective(m, "atakhan", "Atakhan", 0.8));
+    for (let i = 0; i < 1 + rng.int(2); i++) at(25 + rng.int(6), (m) => tower(m));
+    at(26 + rng.int(Math.max(1, plannedEnd - 27)), (m) => objective(m, "baron", "Baron Nashor", 1.5));
+  }
 
   // Fights: each minute draws how many start from the real rate for that minute of the game.
   const sizes = tempo.fightSizes.length ? tempo.fightSizes : FALLBACK_TEMPO.fightSizes;
@@ -179,4 +220,15 @@ function poisson(next: () => number, mean: number): number {
     p *= next();
   } while (p > l);
   return k - 1;
+}
+
+/** A minute drawn from a histogram (index = minute, value = count), at or after `from`; undefined if none. */
+function drawMinute(next: () => number, hist: number[], from: number): number | undefined {
+  const start = Math.max(0, Math.ceil(from));
+  let total = 0;
+  for (let m = start; m < hist.length; m++) total += hist[m] ?? 0;
+  if (!total) return undefined;
+  let x = next() * total;
+  for (let m = start; m < hist.length; m++) if ((x -= hist[m] ?? 0) < 0) return m;
+  return hist.length - 1;
 }

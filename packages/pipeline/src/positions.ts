@@ -11,6 +11,7 @@ import {
   LANES,
   createRng,
   type GameTempo,
+  type TempoObjective,
   type Lane,
   type MapPoint,
   type MapStructure,
@@ -57,7 +58,28 @@ interface SeriesSamples {
   kills?: [string, number, Side][];
   /** gameId → last clock second seen (the game's length) */
   ends?: Record<string, number>;
+  /** Objective and tower timing: [gameId, seconds, kind, tower id] (missing in caches from before it was added). */
+  plays2?: [string, number, TempoObjective, string?][];
 }
+
+/** Feed event type → objective kind (towers come from `team-destroyed-tower`). */
+function playKind(type: string): TempoObjective | undefined {
+  if (type === "team-destroyed-tower" || type === "player-destroyed-tower") return "tower";
+  const m = /^player-completed-slay(\w+)$/.exec(type);
+  if (!m) return undefined;
+  const t = m[1]!;
+  if (t === "VoidGrub") return "grubs";
+  if (t === "RiftHerald") return "herald";
+  if (t === "Baron") return "baron";
+  if (t.endsWith("Atakhan")) return "atakhan";
+  if (/^Elder/.test(t)) return "elder";
+  if (t.endsWith("Drake") || t.endsWith("Dragon")) return "dragon";
+  return undefined;
+}
+/** Void Grubs killed this close together (seconds) are one take. */
+const GRUB_GAP_S = 60;
+/** The feed can report one objective more than once; repeats this close together (seconds) are one. */
+const REPEAT_GAP_S = 30;
 
 /** Deaths this close together (seconds) count as one fight. */
 const FIGHT_GAP_S = 20;
@@ -143,23 +165,59 @@ export function toObjectives(npcs: SnapGame["nonPlayerCharacters"]): Record<stri
   pit("atakhan", /Atakhan$/);
   return out;
 }
+/** Per kind, per occurrence: games it happened in and its minute histogram (see `GameTempo.objectives`). */
+function buildObjectives(samples: Pick<SeriesSamples, "plays2">[]): GameTempo["objectives"] {
+  const out: NonNullable<GameTempo["objectives"]> = {};
+  for (const s of samples) {
+    const byGame = new Map<string, [number, TempoObjective, string?][]>();
+    for (const [g, sec, kind, id] of s.plays2 ?? []) (byGame.get(g) ?? byGame.set(g, []).get(g)!).push([sec, kind, id]);
+    for (const plays of byGame.values()) {
+      plays.sort((a, b) => a[0] - b[0]);
+      const seen = new Map<TempoObjective, number>();
+      const last = new Map<TempoObjective, number>();
+      const towers = new Set<string>();
+      for (const [sec, kind, id] of plays) {
+        // Towers: each tower once (two event types report it). Others: repeats close together are one take.
+        if (kind === "tower") {
+          if (!id || towers.has(id)) continue;
+          towers.add(id);
+        } else {
+          const gap = kind === "grubs" ? GRUB_GAP_S : REPEAT_GAP_S;
+          const repeat = sec - (last.get(kind) ?? -Infinity) <= gap;
+          last.set(kind, sec);
+          if (repeat) continue;
+        }
+        const n = seen.get(kind) ?? 0;
+        seen.set(kind, n + 1);
+        const list = (out[kind] ??= []);
+        const entry = (list[n] ??= { games: 0, minutes: Array(MAX_MINUTE + 1).fill(0) });
+        entry.games++;
+        entry.minutes[minuteOf(sec)]!++;
+      }
+    }
+  }
+  return out;
+}
+
 const avg = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b, 0) / xs.length);
 
 /** Sample positions and deaths from one series feed. */
 export async function sampleSeries(file: string, games: Map<string, PositionGame>): Promise<SeriesSamples> {
-  const out: SeriesSamples = { roles: [], deaths: [], kills: [], ends: {} };
+  const out: SeriesSamples = { roles: [], deaths: [], kills: [], ends: {}, plays2: [] };
   const nextSample = new Map<string, number>();
   const wasAlive = new Map<string, boolean>(); // `${gameId}|${playerId}`
   // Snapshots only include a player's champion now and then, so remember it.
   const champOf = new Map<string, string>(); // `${gameId}|${playerId}` → champion id
   for await (const line of zstdLines(file)) {
     if (!line.includes('"seriesState"')) continue;
-    const env = JSON.parse(line) as { events: { seriesState?: { games?: SnapGame[] } }[] };
+    const env = JSON.parse(line) as { events: { type?: string; target?: { id?: string }; seriesState?: { games?: SnapGame[] } }[] };
     for (const e of env.events) {
       const g = e.seriesState?.games?.at(-1);
       if (!g) continue;
       const meta = games.get(g.id);
       if (!meta) continue;
+      const kind = e.type ? playKind(e.type) : undefined;
+      if (kind) out.plays2!.push([g.id, g.clock?.currentSeconds ?? 0, kind, kind === "tower" ? e.target?.id : undefined]);
       if (!out.structures && g.structures?.length) {
         const st = g.structures.map(toStructure).filter((s): s is MapStructure => !!s);
         if (st.length >= 30) out.structures = st;
@@ -215,15 +273,15 @@ export async function buildPositions(opts: {
   const tracks = new Map<string, Map<string, Map<number, [number, number]>>>();
   let structures: MapStructure[] | undefined;
   let objectives: Record<string, MapPoint> | undefined;
-  const tempoSamples: Pick<SeriesSamples, "kills" | "ends">[] = [];
+  const tempoSamples: Pick<SeriesSamples, "kills" | "ends" | "plays2">[] = [];
   let done = 0;
   const started = Date.now();
   for (const [sid, games] of bySeries) {
     const cache = resolve(opts.cacheDir, `pos-${sid}.json`);
     let s: SeriesSamples;
     const cached = existsSync(cache) ? (JSON.parse(readFileSync(cache, "utf8")) as SeriesSamples) : undefined;
-    // Caches written before kill timing was recorded are sampled again.
-    if (cached?.kills) s = cached;
+    // Caches written before kill and objective timing were recorded are sampled again.
+    if (cached?.kills && cached.plays2) s = cached;
     else {
       const file = resolve(opts.dataDir, `lol/events_${sid}_grid.jsonl.zst`);
       s = existsSync(file) ? await sampleSeries(file, games) : { roles: [], deaths: [] };
@@ -240,7 +298,7 @@ export async function buildPositions(opts: {
       }
     }
     for (const [min, x, y] of s.deaths) (deaths.get(min) ?? deaths.set(min, []).get(min)!).push([x, y]);
-    tempoSamples.push({ kills: s.kills, ends: s.ends });
+    tempoSamples.push({ kills: s.kills, ends: s.ends, plays2: s.plays2 });
     structures ??= s.structures;
     // Some pits (e.g. Atakhan) only have a position in some games: fill gaps from any series.
     if (s.objectives) objectives = { ...s.objectives, ...objectives };
@@ -293,7 +351,7 @@ export async function buildPositions(opts: {
     ),
   };
   writeFileSync(opts.outFile, JSON.stringify(file));
-  const tempo = buildTempo(tempoSamples);
+  const tempo: GameTempo = { ...buildTempo(tempoSamples), objectives: buildObjectives(tempoSamples) };
   const games = tempo.gamesAt[0] ?? 0;
   log(`  tempo: ${games} games, ${(tempo.fightsAt.reduce((a, b) => a + b, 0) / Math.max(1, games)).toFixed(1)} fights per game`);
   const nRole = [...roles.values()].reduce((a, p) => a + p.length, 0);

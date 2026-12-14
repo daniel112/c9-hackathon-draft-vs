@@ -70,6 +70,45 @@ describe("simulated game", () => {
     }
   });
 
+  it("takes objectives and towers at their real times and rates", () => {
+    const hist = (pairs: [number, number][]) => {
+      const h = Array(46).fill(0);
+      for (const [m, c] of pairs) h[m] = c;
+      return h;
+    };
+    const withObjectives = new StatsIndex(
+      {
+        ...stats,
+        tempo: {
+          ...tempo,
+          objectives: {
+            // every game: first Drake at 6 or 7; half of them a second one at 8 (too soon: respawn) or 13
+            dragon: [
+              { games: 1000, minutes: hist([[6, 500], [7, 500]]) },
+              { games: 500, minutes: hist([[8, 1], [13, 499]]) },
+            ],
+            // Baron in 80% of games, at 25
+            baron: [{ games: 800, minutes: hist([[25, 800]]) }],
+            // one tower at 14 in every game
+            tower: [{ games: 1000, minutes: hist([[14, 1000]]) }],
+          },
+        },
+      },
+      "15.1",
+    );
+    const sims = Array.from({ length: 1000 }, (_, i) => simulateGame(withObjectives, d, 0.5, i + 1));
+    const of = (g: (typeof sims)[number], kind: string) => g.events.filter((e) => e.kind === kind);
+    for (const g of sims) {
+      const drakes = of(g, "dragon").map((e) => e.minute);
+      expect([6, 7]).toContain(drakes[0]);
+      if (drakes[1] !== undefined) expect(drakes[1]).toBe(13);
+      expect(of(g, "tower").map((e) => e.minute)).toEqual([14]);
+      expect(of(g, "grubs")).toEqual([]);
+    }
+    expect(mean(sims.map((g) => (of(g, "dragon").length === 2 ? 1 : 0)))).toBeCloseTo(0.5, 1);
+    expect(mean(sims.map((g) => (of(g, "baron").length ? 1 : 0)))).toBeCloseTo(0.8, 1);
+  });
+
   it("replays the same game from the same seed", () => {
     expect(simulateGame(idx, d, 0.6, 42)).toEqual(simulateGame(idx, d, 0.6, 42));
   });
