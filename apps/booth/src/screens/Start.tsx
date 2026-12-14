@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import type { Mode } from "../App";
+import { SplashWall } from "../components/SplashWall";
 import { HELP_LEVEL_LABEL, useLeaderboard } from "../lib/leaderboard";
 import { TeamLogo } from "../components/TeamLogo";
 import type { DataSource } from "../lib/stats";
@@ -192,25 +193,16 @@ export function Start(props: {
     <div className="mx-auto grid w-full max-w-[1400px] border bg-black lg:h-[calc(100dvh-9.5rem)] lg:min-h-[560px] lg:grid-cols-[5fr_7fr] lg:overflow-hidden">
       {/* setup */}
       <section className="flex min-h-0 flex-col [scrollbar-color:rgb(255_255_255/0.25)_transparent] [scrollbar-width:thin] lg:overflow-y-auto lg:border-r">
-        <div className="relative flex h-36 shrink-0 items-end overflow-hidden px-6 pb-4 sm:h-44 lg:h-40 lg:px-8">
-          <div aria-hidden className="absolute inset-0 grid grid-cols-3">
-            {props.heroChampions.slice(0, 3).map((c) => (
-              <img
-                key={c}
-                src={`/icons/splash/${c}.jpg`}
-                alt=""
-                draggable={false}
-                className="size-full object-cover object-[center_25%] opacity-50 grayscale"
-              />
-            ))}
-          </div>
-          <div aria-hidden className="absolute inset-0 bg-linear-to-t from-black to-transparent" />
+        <div className="relative flex h-36 shrink-0 items-end overflow-hidden px-6 pb-4 sm:h-44 lg:h-auto lg:min-h-40 lg:flex-1 lg:px-8">
+          {/* The most-played pro champions, in colour, drifting behind the wordmark. */}
+          <SplashWall champions={props.heroChampions} className="absolute inset-0" />
+          <div aria-hidden className="absolute inset-0 bg-linear-to-t from-black via-black/40 to-black/10" />
           <h1 className="relative font-display text-7xl leading-[0.8] font-extrabold uppercase italic sm:text-8xl">
             Draft<span className="text-primary">/VS</span>
           </h1>
         </div>
 
-        <div className="grid flex-1 content-center gap-4 p-6 lg:px-8 lg:py-6">
+        <div className="grid flex-1 content-center gap-4 p-6 lg:flex-none lg:px-8 lg:py-6">
           <p className="font-display text-2xl font-bold tracking-wide uppercase lg:text-3xl">Out-draft the pros.</p>
 
           <div className="grid gap-2">
