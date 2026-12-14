@@ -18,7 +18,7 @@ Who drafts the other side: the AI or a Friend on the same screen.
 _Avoid_: Local, Mode
 
 **Help level**:
-How much assistance the player sees during a draft against the AI: Easy, Normal or Hard. The AI drafts at full strength on every level. The Leaderboard's Help level column shows "Friend" for two-player drafts.
+How much assistance the player sees during a draft against the AI: Normal, Hard or Pro. The AI drafts at full strength on every level. The Leaderboard's Help level column shows "Friend" for two-player drafts.
 _Avoid_: Difficulty, Opponent, Mode
 
 ### Draft

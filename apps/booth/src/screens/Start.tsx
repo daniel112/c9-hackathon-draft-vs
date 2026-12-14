@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import type { Mode } from "../App";
-import { useLeaderboard } from "../lib/leaderboard";
+import { HELP_LEVEL_LABEL, useLeaderboard } from "../lib/leaderboard";
 import { TeamLogo } from "../components/TeamLogo";
 import type { DataSource } from "../lib/stats";
 
@@ -27,9 +27,10 @@ export interface StartChoice {
 
 /** Three help levels and Friend, one choice. The AI drafts at full strength on every level. */
 const OPPONENTS: { id: Mode; label: string; sub: string; clock: string }[] = [
-  { id: "easy", label: "Easy", sub: "Full help", clock: "No clock" },
-  { id: "normal", label: "Normal", sub: "Some help", clock: "45 s turns" },
-  { id: "hard", label: "Hard", sub: "No help", clock: "30 s turns" },
+  // Ids are stored in leaderboard rows; the names players see are Normal, Hard and Pro (HELP_LEVEL_LABEL).
+  { id: "easy", label: HELP_LEVEL_LABEL.easy, sub: "Full help", clock: "No clock" },
+  { id: "normal", label: HELP_LEVEL_LABEL.normal, sub: "Some help", clock: "45 s turns" },
+  { id: "hard", label: HELP_LEVEL_LABEL.hard, sub: "No help", clock: "30 s turns" },
   { id: "local", label: "Friend", sub: "Two players", clock: "30 s turns" },
 ];
 
@@ -119,7 +120,7 @@ export function Start(props: {
       team2: friend && team2 !== RANDOM ? team2 : undefined,
       helpers: friend ? helpers : undefined,
       // nicknames.blue = player 1, nicknames.red = player 2 / AI; App maps them to real sides.
-      nicknames: { blue: clean(p1), red: friend ? clean(p2) : `AI (${mode})` },
+      nicknames: { blue: clean(p1), red: friend ? clean(p2) : `AI (${HELP_LEVEL_LABEL[mode]})` },
     });
   };
 
