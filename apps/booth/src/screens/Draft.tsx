@@ -861,10 +861,24 @@ function TeamColumn(props: {
   const banSlots = [0, 1, 2, 3, 4].map((i) => {
     const active = filling?.type === "ban" && t.bans.length === i;
     const c = t.bans[i] ?? (active ? filling.hover : undefined);
+    const banned = t.bans[i];
     return (
-      <div key={i} className={cn("relative aspect-square overflow-hidden border bg-muted/40", active ? "border-2 border-selection" : "border-border")}>
-        {c && <ChampionIcon id={c} name={idx.name(c)} className={cn("size-full rounded-none ring-0", !active && "opacity-50 grayscale")} />}
-        {active && <span className={cn(label, "px-0 text-center text-base leading-tight tracking-tighter")}>Banning</span>}
+      <div
+        key={i}
+        aria-label={active ? "Banning" : banned ? `Banned: ${idx.name(banned)}` : undefined}
+        className={cn(
+          "relative aspect-square overflow-hidden border bg-muted/40",
+          // The slot being banned blinks its frame; the hovered champion inside stays fully visible.
+          active ? "animate-slot-blink border-2 border-selection motion-reduce:animate-none" : "border-border",
+        )}
+      >
+        {c && <ChampionIcon id={c} name={idx.name(c)} className={cn("size-full rounded-none ring-0", !active && "opacity-60 grayscale")} />}
+        {banned && (
+          // Locked-in ban: crossed out.
+          <span aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center">
+            <span className="h-0.5 w-[140%] -rotate-45 bg-bad" />
+          </span>
+        )}
       </div>
     );
   });
