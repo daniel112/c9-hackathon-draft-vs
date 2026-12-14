@@ -229,7 +229,7 @@ async function main() {
   );
   if (!META_ONLY) {
     // Minimap simulation data: role positions by minute, death spots, structures (cached per series).
-    await buildPositions({
+    const built = await buildPositions({
       games: games.map((g) => ({
         gameId: g.gameId,
         seriesId: g.seriesId,
@@ -244,6 +244,12 @@ async function main() {
       cacheDir: CACHE_DIR,
       outFile: resolve(OUT_DIR, "positions.json"),
     });
+    // The kill timing comes from the same feed pass, so stats.json is written again with it.
+    if (built) {
+      stats.tempo = built.tempo;
+      writeFileSync(out, JSON.stringify(stats));
+      console.log(`added kill tempo to ${out}`);
+    }
   }
   await updateIcons();
 }

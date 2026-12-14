@@ -1,4 +1,4 @@
-import type { ChampId, Lane, Side, StatsFile, TeamChampRow, TeamInfo } from "./types";
+import type { ChampId, GameTempo, Lane, Side, StatsFile, TeamChampRow, TeamInfo } from "./types";
 import { LANES } from "./types";
 
 export interface StatsOptions {
@@ -60,6 +60,8 @@ export class StatsIndex {
   private windowGames = 0;
   private teamChamps = new Map<string, TeamChampRow>(); // `${team}|${champ}`
   readonly teamList: TeamInfo[];
+  /** Real kill timing for the simulated game (GRID stats built with the feed pass; else undefined). */
+  readonly tempo?: GameTempo;
   readonly sideWr: number;
 
   constructor(
@@ -101,6 +103,7 @@ export class StatsIndex {
     }
     for (const r of stats.teamChamps ?? []) this.teamChamps.set(`${r.team}|${r.champ}`, r);
     this.teamList = stats.teams ?? [];
+    this.tempo = stats.tempo;
     const s = stats.sides.blue;
     this.sideWr = s.games ? s.wins / s.games : 0.5;
   }

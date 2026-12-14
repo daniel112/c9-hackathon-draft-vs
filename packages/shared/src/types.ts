@@ -93,6 +93,21 @@ export interface StatsFile {
   /** Pro teams and their champion history (GRID only; missing for solo queue). */
   teams?: TeamInfo[];
   teamChamps?: TeamChampRow[];
+  /** How often kills happen in real games, for the simulated game (GRID only; see `GameTempo`). */
+  tempo?: GameTempo;
+}
+
+/**
+ * Kill timing pooled over all games: no game, team or player in it. A fight is a run of deaths with no
+ * gap over `FIGHT_GAP_S` seconds; `a` is the kills of the side that got more, `b` the other side's.
+ */
+export interface GameTempo {
+  /** games still running at each minute (index = minute) */
+  gamesAt: number[];
+  /** fights starting in each minute */
+  fightsAt: number[];
+  /** how often each fight result happened */
+  fightSizes: { a: number; b: number; count: number }[];
 }
 
 // ---------- draft ----------
@@ -161,6 +176,8 @@ export interface SimEvent {
   victim?: ChampId;
   /** GRID structure ids destroyed by this event (e.g. "red-turret-top-1", "red-inhibitor-mid") */
   structures?: string[];
+  /** kill: kills each side got in this fight (missing = one kill for `side`) */
+  kills?: Record<Side, number>;
 }
 
 export interface SimResult {

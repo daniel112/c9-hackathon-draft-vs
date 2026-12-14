@@ -47,7 +47,8 @@ export function Minimap(props: {
     return { left: pct(m.left), top: pct(m.top) };
   };
   const kills = events.slice(0, shown).reduce(
-    (k, e) => (e.kind === "kill" ? { ...k, [e.side]: k[e.side] + 1 } : k),
+    // A fight can have kills on both sides (e.kills); older events count one kill for the side that made it.
+    (k, e) => (e.kind === "kill" ? (e.kills ? { blue: k.blue + e.kills.blue, red: k.red + e.kills.red } : { ...k, [e.side]: k[e.side] + 1 }) : k),
     { blue: 0, red: 0 },
   );
   const PlayIcon = frame.play ? PLAY_ICON[frame.play.kind] : undefined;

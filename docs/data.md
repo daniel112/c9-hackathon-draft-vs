@@ -58,7 +58,7 @@ GRID comes from the hackathon data repo [`stl-hackathon-2026-grid-starter`](http
 
 **Coverage:** pro League of Legends from LCK, LEC, LTA North and South, and LCS, 2025–2026. After filtering, that's **1,720 games, 155 champions and 28 patches**.
 
-Not used yet, but available in the event files: gold and net worth over time, kills, objectives (drakes, Baron, towers), items and positions. These are the planned inputs for a data-driven simulation.
+Kill timing is used for the simulated game (see Simulation below). Not used yet, but available in the event files: gold and net worth over time, objectives (drakes, Baron, towers), items and positions. These are the planned inputs for a data-driven simulation.
 
 ## Building `stats.json`
 
@@ -196,7 +196,12 @@ Partial drafts score fine (empty lanes count 0), which is how the live score upd
 - **Strongest pick** (`strongestPicks` in [`recommend.ts`](../packages/shared/src/recommend.ts)): the same measurement for your own side: add each available champion to your picks (lanes re-fitted) and take the biggest gain in your score lead. It heads Good picks right now ([`panels.ts`](../packages/shared/src/panels.ts)), followed by lane answers to the enemy's latest picks, best partners and comfort picks.
 - **AI trades** ([`trading.ts`](../packages/shared/src/trading.ts)) try all 120 lane arrangements of the AI's five champions and keep the best (own score for Normal, score gap for Hard).
 - **AI** ([`ai.ts`](../packages/shared/src/ai.ts)) chooses from the 40 most-played available champions (plus its pro team's comfort picks). In the game it always uses its strongest logic: pick whatever most improves the score *gap* (so it also counters you), ban what the enemy wants most in its open roles, and trade lanes for the best gap. Game difficulty only changes how much help the player gets (see [game rules](game-rules.md)). The code still has two weaker levels: `easy` (random, weighted by pick and ban rate), used to auto-pick when a player's timer runs out, and `normal` (best own score, with noise), used in tests.
-- **Simulation** ([`sim.ts`](../packages/shared/src/sim.ts)) currently uses only the final win chance plus a seeded random roll. Its events (grubs, drakes, Baron and so on) follow a fixed script, not real data yet. Planned: champion gold curves and objective timings from the event files.
+- **Simulation** ([`sim.ts`](../packages/shared/src/sim.ts)) plays out the win chance with a seeded roll:
+  - **Who wins:** drawn first with exactly the draft's win chance, so a 60% draft wins 60% of simulated games (the old version snowballed: 60% won about 75%). The winner then takes each exchange with 55% plus 0.6 × its edge over 50% (a 73% favourite takes 69%), nudged by the gold lead, so the loser still gets plays, comebacks and upsets.
+  - **Fights** follow real pro games (`tempo` in `stats.json`, from the positions pass over the event files): each minute draws how many fights start from the real rate at that minute (about 0.13 a minute at 2:00, 0.45 from 15:00), and each fight's result from how real fights ended (deaths no more than 20 s apart are one fight: 48% are 1–0 pick-offs, then 2–0, 1–1 trades, 2–1, up to 5–1 teamfights). Real games average 27.9 kills in 12 fights; the sim about 26 (no fights during the final push). A kill is worth 0.3k gold.
+  - **Game length** is drawn from real game lengths (at least 28 minutes, so the scripted Baron fits; about 34 on average, real 33).
+  - **Objectives and towers** (grubs, drakes, Herald, Atakhan, Baron) still follow a fixed script. Planned: champion gold curves and objective timings from the event files.
+  - `tempo` holds only counts per minute and fight-result counts pooled over all games: no game, team or player.
 - **Usual role** (`StatsIndex.mainRole`): the lane with the most pro games for a champion across all patches, and its share. Used for the champion list's role filter and the card tooltip.
 - **Champion cards** show the windowed win rate, pick rate, a ▲/▼ matchup hint against the enemy already in that lane, and a "low data" tag when a champion has fewer than 10 weighted games.
 

@@ -10,6 +10,7 @@ import { resolve } from "node:path";
 import {
   LANES,
   createRng,
+  type GameTempo,
   type Lane,
   type MapPoint,
   type MapStructure,
@@ -52,6 +53,54 @@ interface SeriesSamples {
   deaths: [number, number, number][];
   structures?: MapStructure[];
   objectives?: Record<string, MapPoint>;
+  /** Kill timing: [gameId, seconds, side of the champion who died] (missing in caches from before it was added). */
+  kills?: [string, number, Side][];
+  /** gameId → last clock second seen (the game's length) */
+  ends?: Record<string, number>;
+}
+
+/** Deaths this close together (seconds) count as one fight. */
+const FIGHT_GAP_S = 20;
+
+/** Pool kill timing from every series into fights per minute and fight results (see `GameTempo`). */
+function buildTempo(samples: Pick<SeriesSamples, "kills" | "ends">[]): GameTempo {
+  const gamesAt: number[] = Array(MAX_MINUTE + 1).fill(0);
+  const fightsAt: number[] = Array(MAX_MINUTE + 1).fill(0);
+  const sizes = new Map<string, number>();
+  for (const s of samples) {
+    const byGame = new Map<string, [number, Side][]>();
+    for (const [g, sec, side] of s.kills ?? []) (byGame.get(g) ?? byGame.set(g, []).get(g)!).push([sec, side]);
+    for (const [g, end] of Object.entries(s.ends ?? {})) {
+      for (let m = 0; m <= minuteOf(end); m++) gamesAt[m]!++;
+      const deaths = (byGame.get(g) ?? []).sort((x, y) => x[0] - y[0]);
+      let i = 0;
+      while (i < deaths.length) {
+        const start = deaths[i]![0];
+        const died = { blue: 0, red: 0 };
+        let last = start;
+        while (i < deaths.length && deaths[i]![0] - last <= FIGHT_GAP_S) {
+          last = deaths[i]![0];
+          died[deaths[i]![1]]++;
+          i++;
+        }
+        fightsAt[minuteOf(start)]!++;
+        // Kills by each side are the other side's deaths.
+        const a = Math.max(died.blue, died.red);
+        const b = Math.min(died.blue, died.red);
+        sizes.set(`${a}-${b}`, (sizes.get(`${a}-${b}`) ?? 0) + 1);
+      }
+    }
+  }
+  return {
+    gamesAt,
+    fightsAt,
+    fightSizes: [...sizes]
+      .map(([k, count]) => {
+        const [a, b] = k.split("-").map(Number) as [number, number];
+        return { a, b, count };
+      })
+      .sort((x, y) => y.count - x.count),
+  };
 }
 
 interface SnapPlayer {
@@ -98,7 +147,7 @@ const avg = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b, 0) / xs.leng
 
 /** Sample positions and deaths from one series feed. */
 export async function sampleSeries(file: string, games: Map<string, PositionGame>): Promise<SeriesSamples> {
-  const out: SeriesSamples = { roles: [], deaths: [] };
+  const out: SeriesSamples = { roles: [], deaths: [], kills: [], ends: {} };
   const nextSample = new Map<string, number>();
   const wasAlive = new Map<string, boolean>(); // `${gameId}|${playerId}`
   // Snapshots only include a player's champion now and then, so remember it.
@@ -119,6 +168,7 @@ export async function sampleSeries(file: string, games: Map<string, PositionGame
         out.objectives = { ...toObjectives(g.nonPlayerCharacters), ...out.objectives };
       }
       const sec = g.clock?.currentSeconds ?? 0;
+      out.ends![g.id] = Math.max(out.ends![g.id] ?? 0, sec);
       const sample = sec >= (nextSample.get(g.id) ?? 0);
       if (sample) nextSample.set(g.id, sec + SAMPLE_EVERY_S);
       for (const t of g.teams ?? []) {
@@ -128,7 +178,10 @@ export async function sampleSeries(file: string, games: Map<string, PositionGame
           if (!side) continue;
           const pos = p.position;
           const key = `${g.id}|${p.id}`;
-          if (pos && wasAlive.get(key) === true && p.alive === false) out.deaths.push([minuteOf(sec), pos.x, pos.y]);
+          if (wasAlive.get(key) === true && p.alive === false) {
+            if (pos) out.deaths.push([minuteOf(sec), pos.x, pos.y]);
+            out.kills!.push([g.id, sec, side]);
+          }
           if (p.alive !== undefined) wasAlive.set(key, p.alive);
           if (p.character?.id) champOf.set(key, p.character.id);
           const champ = champOf.get(key);
@@ -147,7 +200,7 @@ export async function buildPositions(opts: {
   cacheDir: string;
   outFile: string;
   log?: (s: string) => void;
-}): Promise<PositionsFile | undefined> {
+}): Promise<{ positions: PositionsFile; tempo: GameTempo } | undefined> {
   const log = opts.log ?? console.log;
   const bySeries = new Map<string, Map<string, PositionGame>>();
   for (const g of opts.games) {
@@ -162,12 +215,15 @@ export async function buildPositions(opts: {
   const tracks = new Map<string, Map<string, Map<number, [number, number]>>>();
   let structures: MapStructure[] | undefined;
   let objectives: Record<string, MapPoint> | undefined;
+  const tempoSamples: Pick<SeriesSamples, "kills" | "ends">[] = [];
   let done = 0;
   const started = Date.now();
   for (const [sid, games] of bySeries) {
     const cache = resolve(opts.cacheDir, `pos-${sid}.json`);
     let s: SeriesSamples;
-    if (existsSync(cache)) s = JSON.parse(readFileSync(cache, "utf8")) as SeriesSamples;
+    const cached = existsSync(cache) ? (JSON.parse(readFileSync(cache, "utf8")) as SeriesSamples) : undefined;
+    // Caches written before kill timing was recorded are sampled again.
+    if (cached?.kills) s = cached;
     else {
       const file = resolve(opts.dataDir, `lol/events_${sid}_grid.jsonl.zst`);
       s = existsSync(file) ? await sampleSeries(file, games) : { roles: [], deaths: [] };
@@ -184,6 +240,7 @@ export async function buildPositions(opts: {
       }
     }
     for (const [min, x, y] of s.deaths) (deaths.get(min) ?? deaths.set(min, []).get(min)!).push([x, y]);
+    tempoSamples.push({ kills: s.kills, ends: s.ends });
     structures ??= s.structures;
     // Some pits (e.g. Atakhan) only have a position in some games: fill gaps from any series.
     if (s.objectives) objectives = { ...s.objectives, ...objectives };
@@ -236,12 +293,15 @@ export async function buildPositions(opts: {
     ),
   };
   writeFileSync(opts.outFile, JSON.stringify(file));
+  const tempo = buildTempo(tempoSamples);
+  const games = tempo.gamesAt[0] ?? 0;
+  log(`  tempo: ${games} games, ${(tempo.fightsAt.reduce((a, b) => a + b, 0) / Math.max(1, games)).toFixed(1)} fights per game`);
   const nRole = [...roles.values()].reduce((a, p) => a + p.length, 0);
   log(
     `wrote ${opts.outFile} — ${nRole} role samples in ${roles.size} buckets, ` +
       `${[...deaths.values()].reduce((a, p) => a + p.length, 0)} deaths, ${structures.length} structures`,
   );
-  return file;
+  return { positions: file, tempo };
 }
 
 export const laneIndex = (l: Lane) => LANES.indexOf(l);
