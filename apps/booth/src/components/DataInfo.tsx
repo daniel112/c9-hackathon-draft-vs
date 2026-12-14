@@ -40,13 +40,15 @@ export function DataInfo(props: { stats: LoadedStats; source?: DataSource; patch
           <Info data-icon="inline-start" /> Data
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl lg:max-w-4xl">
         <DialogHeader>
           <DialogTitle className="text-xl">Where the numbers come from</DialogTitle>
           <DialogDescription>Every score in Draft VS is built from real League games. Pick the data on the start screen.</DialogDescription>
         </DialogHeader>
 
-        <section className="grid gap-2 text-sm leading-relaxed">
+        {/* The two data sources side by side, so the panel fits a booth screen without scrolling. */}
+        <div className="grid gap-4 sm:grid-cols-2 sm:gap-6">
+        <section className="grid content-start gap-2 text-sm leading-relaxed">
           <h4 className="flex items-center gap-2 font-semibold">Pro draft {tag("pro")}</h4>
           <p>
             {pro.totalGames.toLocaleString()} pro games from LCK, LEC, LTA and LCS, {String(pro.sourceInfo?.seasons ?? "2025–2026")} seasons
@@ -54,15 +56,13 @@ export function DataInfo(props: { stats: LoadedStats; source?: DataSource; patch
             <b>GRID</b> esports data.
           </p>
           <p className="text-muted-foreground">
-            You play as a pro team (Cloud9 by default) against a random one. Your team's own record counts: champions it wins
-            with score higher (★ on the cards), and <b className="text-foreground">Team history</b> adds how it has done against
-            the champions the other team picks.
+            You draft as a pro team (Cloud9 Kia by default) against a random one, so each team's own games count too: how it does
+            on each champion, against each champion, and on blue or red side. The simulated game's minimap shows where pro players
+            really moved, fought and took objectives, pooled from every game (never one game or player).
           </p>
         </section>
 
-        <Separator />
-
-        <section className="grid gap-2 text-sm leading-relaxed">
+        <section className="grid content-start gap-2 text-sm leading-relaxed">
           <h4 className="flex items-center gap-2 font-semibold">Solo queue draft {tag("soloq")}</h4>
           {soloq ? (
             <p>
@@ -74,36 +74,70 @@ export function DataInfo(props: { stats: LoadedStats; source?: DataSource; patch
               Ranked Solo/Duo games from <b>Diamond+</b> players via the <b>Riot Games API</b>. Not collected on this machine yet.
             </p>
           )}
+          <p className="text-muted-foreground">No pro teams here: no Team history, and both teams get the usual blue side edge.</p>
         </section>
+        </div>
 
         <Separator />
 
-        <section className="grid gap-2 text-sm leading-relaxed">
-          <h4 className="font-semibold">What we take from the games</h4>
-          <ul className="list-disc pl-5 text-muted-foreground marker:text-primary">
-            <li>Champion win rate in each role</li>
-            <li>Lane matchups (your top vs their top, and so on)</li>
-            <li>Duo synergy between teammates</li>
-            <li>Ban and pick rates, and the blue side edge</li>
+        <div className="grid gap-4 lg:grid-cols-2 lg:gap-6">
+        <section className="grid content-start gap-2 text-sm leading-relaxed">
+          <h4 className="font-semibold">What we take from the games, and where you see it</h4>
+          <ul className="grid gap-1 list-disc pl-5 text-muted-foreground marker:text-primary">
+            <li>
+              <b className="text-foreground">Win, pick and ban rates</b> for each champion in each role: on every champion card and
+              in the line above the cards when you select one.
+            </li>
+            <li>
+              <b className="text-foreground">Lane matchups</b> (your top vs their top, and so on) and <b className="text-foreground">duo
+              synergy</b> between teammates: in the hints and suggestions.
+            </li>
+            <li>
+              <b className="text-foreground">Each pro team's most-played champions</b> and the ones it loses to most: in the
+              scouting report and the panels beside the cards (Solo queue: the strongest and most-banned champions).
+            </li>
           </ul>
-          {props.patch && (
-            <p className="text-muted-foreground">
-              This draft: patch <b className="text-foreground">{props.patch}</b>, blended with the 4 patches before it so small
-              samples don't swing the numbers.
-            </p>
-          )}
-        </section>
-
-        <Separator />
-
-        <section className="grid gap-2 text-sm leading-relaxed">
-          <h4 className="font-semibold">Your draft score</h4>
-          <p>
-            Every pick earns points for each % its win rate sits above 50%, and loses points below it. Matchups, synergy and side
-            add on top. Champions with few games are pulled toward 50%, so one lucky 5–0 can't carry a draft. Pro and solo queue
-            scores have separate leaderboards.
+          <p className="text-muted-foreground">
+            {props.patch ? (
+              <>
+                This draft: patch <b className="text-foreground">{props.patch}</b>, blended
+              </>
+            ) : (
+              "Each draft plays on one patch, blended"
+            )}{" "}
+            with the 4 patches before it (older ones count less), so small samples don't swing the numbers.
           </p>
         </section>
+
+        <Separator className="lg:hidden" />
+
+        <section className="grid content-start gap-2 text-sm leading-relaxed">
+          <h4 className="font-semibold">Your draft score</h4>
+          <p>Each team starts at 50 and gains or loses points for:</p>
+          <ul className="grid gap-1 list-disc pl-5 text-muted-foreground marker:text-primary">
+            <li>
+              <b className="text-foreground">Champion strength:</b> each pick's win rate above or below 50% in its lane (with a pro
+              team, its own record on that champion).
+            </li>
+            <li>
+              <b className="text-foreground">Lane matchups</b> and <b className="text-foreground">Team synergy</b>.
+            </li>
+            <li>
+              <b className="text-foreground">Side advantage:</b> how much better a pro team does on its side than overall (in Solo
+              queue, the usual blue side edge).
+            </li>
+            <li>
+              <b className="text-foreground">Team history</b> (Pro draft): how your team has done against the champions the other
+              team picks.
+            </li>
+          </ul>
+          <p>
+            Champions and teams with few games are pulled toward 50%, so one lucky 5–0 can't carry a draft. The gap between the two
+            scores sets each team's win chance, and the simulated game plays out that chance. On the result, click any number to see
+            how it was worked out. Pro and solo queue scores have separate leaderboards.
+          </p>
+        </section>
+        </div>
 
         <p className="text-center text-[0.7rem] leading-snug text-muted-foreground/75">{RIOT_NOTICE}</p>
       </DialogContent>

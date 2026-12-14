@@ -77,7 +77,7 @@ npm run stats-soloq -- --region na   # → generated/stats-soloq-{platform}.json
 ### In-app data info and Riot notice
 
 - `apps/booth/src/components/DataInfo.tsx`: the "ⓘ Data" button (every screen) explains the sources in a few lines, and `RiotNotice` is the footer on every screen. **Keep Riot's "isn't endorsed by Riot Games" notice visible**; it's required by Riot's policies.
-- When the game starts using solo queue stats, change that section's "coming soon" tag to "in use" and say what it affects. Keep the panel short and in League terms, not stats jargon.
+- The panel has four parts: the two sources side by side (Pro draft: GRID games, the pro team's own records, the minimap; Solo queue: Riot API games, no teams), then what we take from the games and where it shows in the app, and the draft score's five parts. Keep it in step with what the app actually uses and shows (e.g. when a score part changes), short and in League terms, not stats jargon; it fits 1920×1080 without scrolling.
 
 Node: 20.19+ works (zstd via the `fzstd` fallback). Node 22.15+/24 decompresses with built-in `zlib` and is faster; `.nvmrc` says 24.
 
