@@ -84,12 +84,17 @@ describe("live objectives", () => {
     expect(at(8)).toEqual([]); // drake taken
     expect(at(13)).toContain("dragon"); // respawned 5 minutes later
     expect(at(15)).toEqual(["herald"]); // drake taken at 14, Herald up
-    expect(at(20)).toEqual(["atakhan"]); // Herald taken at 16, drake at 19, Atakhan never taken
-    expect(at(25)).toEqual(["atakhan", "baron"]); // Soul at 24: no more drakes; Baron up
-    expect(at(29)).toEqual(["atakhan"]); // Baron taken at 27, back at 33
-    expect(at(30)).toEqual(["elder", "atakhan"]); // Elder 6 minutes after the Soul
-    expect(at(31)).toEqual(["atakhan"]); // Elder taken
-    expect(at(33)).toEqual(["atakhan", "baron"]);
+    expect(at(20)).toEqual([]); // Herald taken at 16, drake at 19 (next at 24)
+    expect(at(25)).toEqual(["baron"]); // Soul at 24: no more drakes; Baron up
+    expect(at(29)).toEqual([]); // Baron taken at 27, back at 33
+    expect(at(30)).toEqual(["elder"]); // Elder 6 minutes after the Soul
+    expect(at(31)).toEqual([]); // Elder taken
+    expect(at(33)).toEqual(["baron"]);
+  });
+
+  it("leaves the Herald up until Baron spawns if nobody takes it", () => {
+    expect(liveObjectives([], 0, 24)).toContain("herald");
+    expect(liveObjectives([], 0, 25)).not.toContain("herald");
   });
 
   it("shows an objective taken before its usual spawn from the minute it's taken", () => {

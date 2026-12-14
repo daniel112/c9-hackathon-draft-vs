@@ -23,16 +23,15 @@ const FALLBACK_TEMPO: GameTempo = {
   ],
 };
 /** The order objective kinds are scheduled in (they draw from the RNG, so the order keeps replays the same). */
-const OBJECTIVE_ORDER: TempoObjective[] = ["grubs", "dragon", "herald", "atakhan", "baron", "elder", "tower"];
+const OBJECTIVE_ORDER: TempoObjective[] = ["grubs", "dragon", "herald", "baron", "elder", "tower"];
 /** Minutes before the same objective can be taken again. */
-const RESPAWN_MIN: Partial<Record<TempoObjective, number>> = { dragon: 5, elder: 6, baron: 6, grubs: 1, herald: 1, atakhan: 1 };
+const RESPAWN_MIN: Partial<Record<TempoObjective, number>> = { dragon: 5, elder: 6, baron: 6, grubs: 1, herald: 1 };
 /** How each objective shows in the play-by-play, and its gold (thousands). */
 const OBJECTIVE_PLAY: Record<Exclude<TempoObjective, "tower">, { kind: SimEventKind; name: string; first?: string; gold: number }> = {
   grubs: { kind: "grubs", name: "Void Grubs", gold: 0.6 },
   dragon: { kind: "dragon", name: "a Drake", first: "the first Drake", gold: 0.4 },
   elder: { kind: "dragon", name: "the Elder Dragon", gold: 1.5 },
   herald: { kind: "herald", name: "Rift Herald", gold: 0.5 },
-  atakhan: { kind: "atakhan", name: "Atakhan", gold: 0.8 },
   baron: { kind: "baron", name: "Baron Nashor", gold: 1.5 },
 };
 /** Minutes after a Dragon Soul (and after each Elder) before the Elder Dragon spawns. */
@@ -180,7 +179,6 @@ export function simulateGame(idx: StatsIndex, d: DraftState, blueWinChance: numb
     at(15 + rng.int(4), (m) => objective(m, "herald", "Rift Herald", 0.5));
     for (let i = 0; i < 1 + rng.int(3); i++) at(16 + rng.int(9), (m) => tower(m));
     at(19 + rng.int(4), (m) => objective(m, "dragon", "a Drake", 0.4));
-    at(21 + rng.int(4), (m) => objective(m, "atakhan", "Atakhan", 0.8));
     for (let i = 0; i < 1 + rng.int(2); i++) at(25 + rng.int(6), (m) => tower(m));
     at(26 + rng.int(Math.max(1, plannedEnd - 27)), (m) => objective(m, "baron", "Baron Nashor", 1.5));
   }

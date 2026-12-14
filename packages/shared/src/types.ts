@@ -116,7 +116,7 @@ export interface GameTempo {
   objectives?: Partial<Record<TempoObjective, { games: number; minutes: number[] }[]>>;
 }
 
-export type TempoObjective = "grubs" | "dragon" | "elder" | "herald" | "atakhan" | "baron" | "tower";
+export type TempoObjective = "grubs" | "dragon" | "elder" | "herald" | "baron" | "tower";
 
 // ---------- draft ----------
 
@@ -170,7 +170,7 @@ export interface DraftResult {
   blueWinChance: number;
 }
 
-export type SimEventKind = "kill" | "grubs" | "dragon" | "herald" | "atakhan" | "baron" | "tower" | "inhibitor" | "nexus";
+export type SimEventKind = "kill" | "grubs" | "dragon" | "herald" | "baron" | "tower" | "inhibitor" | "nexus";
 
 export interface SimEvent {
   minute: number;
@@ -230,7 +230,7 @@ export interface PositionsFile {
   /** minimap image frame in map units (Riot map 11) */
   map: { min: MapPoint; max: MapPoint };
   structures: MapStructure[];
-  /** objective pits: dragon, baron, riftHerald, voidGrubs, atakhan */
+  /** objective pits: dragon, baron, riftHerald, voidGrubs */
   objectives: Record<string, MapPoint>;
   /** `${side}|${lane}|${minute}` → flat [x0, y0, x1, y1, …] sample positions of that role at that minute */
   roles: Record<string, number[]>;

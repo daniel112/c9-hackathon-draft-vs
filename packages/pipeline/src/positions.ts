@@ -71,7 +71,6 @@ function playKind(type: string): TempoObjective | undefined {
   if (t === "VoidGrub") return "grubs";
   if (t === "RiftHerald") return "herald";
   if (t === "Baron") return "baron";
-  if (t.endsWith("Atakhan")) return "atakhan";
   if (/^Elder/.test(t)) return "elder";
   if (t.endsWith("Drake") || t.endsWith("Dragon")) return "dragon";
   return undefined;
@@ -162,7 +161,6 @@ export function toObjectives(npcs: SnapGame["nonPlayerCharacters"]): Record<stri
   pit("baron", /^baron$/);
   pit("riftHerald", /^riftHerald$/);
   pit("voidGrubs", /^voidGrub/);
-  pit("atakhan", /Atakhan$/);
   return out;
 }
 /** Per kind, per occurrence: games it happened in and its minute histogram (see `GameTempo.objectives`). */
@@ -300,7 +298,7 @@ export async function buildPositions(opts: {
     for (const [min, x, y] of s.deaths) (deaths.get(min) ?? deaths.set(min, []).get(min)!).push([x, y]);
     tempoSamples.push({ kills: s.kills, ends: s.ends, plays2: s.plays2 });
     structures ??= s.structures;
-    // Some pits (e.g. Atakhan) only have a position in some games: fill gaps from any series.
+    // Some pits only have a position in some games: fill gaps from any series.
     if (s.objectives) objectives = { ...s.objectives, ...objectives };
     if (++done % 100 === 0 || done === bySeries.size)
       log(`  positions: ${done}/${bySeries.size} series (${((Date.now() - started) / 1000).toFixed(0)}s)`);

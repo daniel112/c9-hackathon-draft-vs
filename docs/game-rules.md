@@ -116,7 +116,7 @@ The final lanes are scored ([how scoring works](data.md#draft-score-and-win-chan
 
 In a **Pro draft**, the simulated game plays on a Summoner's Rift minimap: champions move like real pro players in their role did at that minute, gather for each fight or objective, and towers grey out as they fall. A clock and kill score sit in the corners, and the play-by-play runs alongside and follows the newest event (scroll up to read back; it stops following until you scroll back down).
 
-**Objectives on the map.** Like in a real game, the Drake, Void Grubs, Rift Herald, Atakhan, Baron and the Elder Dragon appear in their pits when they spawn and disappear when a team takes them: Drakes at 5:00 and 5 minutes after each take until a team has four (its Dragon Soul), then the Elder 6 minutes later; Grubs at 6:00 (gone at 15:00); the Herald at 15:00 (gone when Baron spawns); Atakhan at 20:00; Baron at 25:00 and 6 minutes after each take.
+**Objectives on the map.** Like in a real game, the Drake, Void Grubs, Rift Herald, Baron and the Elder Dragon appear in their pits when they spawn and disappear when a team takes them: Drakes at 5:00 and 5 minutes after each take until a team has four (its Dragon Soul), then the Elder 6 minutes later; Grubs at 6:00 (gone at 15:00); the Herald at 15:00 (gone when Baron spawns); Baron at 25:00 and 6 minutes after each take.
 
 **Scrub the timeline.** Drag the slider under the map (or use the arrow keys, Home/End) to go back to any earlier play and see where everyone was; clicking an event in the play-by-play jumps there too and highlights it. "Back to live" (or "Jump to end" once the game is over) returns to the latest play. See [Minimap simulation](data.md#minimap-simulation-positionsjson).
 

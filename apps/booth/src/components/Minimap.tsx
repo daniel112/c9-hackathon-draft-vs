@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Bug, Castle, Crown, Eye, Flame, Home, Shield, Skull, Swords, type LucideIcon } from "lucide-react";
+import { Bug, Castle, Crown, Eye, Flame, Home, Shield, Swords, type LucideIcon } from "lucide-react";
 import {
   LIVE_OBJECTIVE_PIT,
   liveObjectives,
@@ -21,7 +21,6 @@ const PLAY_ICON: Record<NonNullable<SimEvent["kind"]>, LucideIcon> = {
   baron: Crown,
   herald: Eye,
   grubs: Bug,
-  atakhan: Skull,
   tower: Castle,
   inhibitor: Shield,
   nexus: Home,
@@ -160,7 +159,6 @@ const OBJECTIVE_ICON: Record<LiveObjective, string> = {
   elder: "dragon-elder",
   grubs: "grub",
   herald: "riftherald",
-  atakhan: "atakhan-v",
   baron: "baron",
 };
 const OBJECTIVE_NAME: Record<LiveObjective, string> = {
@@ -168,7 +166,6 @@ const OBJECTIVE_NAME: Record<LiveObjective, string> = {
   elder: "Elder Dragon",
   grubs: "Void Grubs",
   herald: "Rift Herald",
-  atakhan: "Atakhan",
   baron: "Baron Nashor",
 };
 

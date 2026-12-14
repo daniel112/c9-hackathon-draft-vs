@@ -42,7 +42,7 @@ export const laneIconUrl = (lane: Lane) =>
  * Riot's minimap objective icons (via CommunityDragon, as fogline uses), saved as generated/icons/objective-{name}.png
  * with "_" as "-" (the app serves only letters, digits and hyphens).
  */
-export const OBJECTIVE_ICONS = ["dragon", "dragon_elder", "baron", "riftherald", "grub", "atakhan_v"] as const;
+export const OBJECTIVE_ICONS = ["dragon", "dragon_elder", "baron", "riftherald", "grub"] as const;
 const objectiveIconUrl = (name: string) => `https://raw.communitydragon.org/latest/game/assets/ux/minimap/icons/${name}.png`;
 
 export async function fetchObjectiveIcons(dir = ICON_DIR, fetchBytes: FetchBytes = defaultFetchBytes): Promise<{ downloaded: number; failed: string[] }> {
