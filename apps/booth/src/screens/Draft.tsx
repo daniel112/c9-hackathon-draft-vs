@@ -329,6 +329,11 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
   /** Whose turn the clock shows: "Your", "AI's", or the drafter's name vs Friend. */
   const turnWho = !step ? "" : session.mode === "local" ? `${session.nicknames[step.side]}'s` : isAiTurn ? "AI's" : "Your";
 
+  /** The side drafting right now (none before the draft, in the scouting report or the trading phase). */
+  const activeSide = !paused && !trade && step ? step.side : undefined;
+  const turnOf = (side: Side): TurnState | undefined => (!activeSide ? undefined : side !== activeSide ? "idle" : isAiTurn ? "ai" : "you");
+  const turnLabel = !step ? undefined : isAiTurn ? "AI's turn" : session.mode === "local" ? `${session.nicknames[step.side]}'s turn` : "Your turn";
+
   const column = (side: Side) => {
     const team = session.teamIds?.[side];
     const filling = !paused && step?.side === side ? step : undefined;
@@ -344,6 +349,8 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
         filling={filling && { type: filling.type, hover: shownHover, warning: autoLock }}
         trading={trade && { tradable: canTrade && humans.includes(side) && !trade.ready[side], selected: trade.selected?.side === side ? trade.selected.lane : undefined }}
         onSlot={(l) => onSlot(side, l)}
+        turn={turnOf(side)}
+        turnLabel={turnLabel}
       />
     );
   };
@@ -553,6 +560,9 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
 
 // ---------- layout pieces ----------
 
+/** Whose turn it is, per team column: a human's, the AI's, or the other column's ("idle"). */
+type TurnState = "you" | "ai" | "idle";
+
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const TONE_TEXT = { good: "text-good", bad: "text-bad", even: "" } as const;
 
@@ -658,8 +668,17 @@ function TeamColumn(props: {
   /** set in the trading phase: picks show their lane and can be traded */
   trading?: { tradable: boolean; selected?: Lane };
   onSlot: (l: Lane) => void;
+  /** whose turn: "you" (a human drafts this column now), "ai", "idle" (the other column's turn) */
+  turn?: TurnState;
+  /** turn chip text, e.g. "Your turn", "AI's turn", "Dana's turn" */
+  turnLabel?: string;
 }) {
-  const { side, idx, filling } = props;
+  const { side, idx, filling, turn } = props;
+  const active = turn === "you" || turn === "ai";
+  /** the turn colour: white when a human is up, the side colour for the AI */
+  const turnColor = turn === "you" ? "var(--selection)" : side === "red" ? "var(--red-side)" : "var(--blue-side)";
+  /** the other column steps back while this one drafts */
+  const dim = turn === "idle";
   const t = props.draft.teams[side];
   const red = side === "red";
   const label = "absolute inset-x-0 bottom-0 truncate bg-selection px-2 font-display font-bold text-background uppercase";
@@ -682,15 +701,32 @@ function TeamColumn(props: {
   return (
     <section
       aria-label={`${side} team`}
-      className={cn("grid min-h-0 grid-rows-[auto_auto_minmax(0,1fr)] gap-3 border-t-4 pt-3", red ? "border-red-side" : "border-blue-side")}
+      aria-current={active ? "step" : undefined}
+      style={{ "--turn": turnColor } as React.CSSProperties}
+      className={cn(
+        "relative grid min-h-0 grid-rows-[auto_auto_minmax(0,1fr)] gap-3 border-t-4 pt-3 transition-opacity duration-500",
+        red ? "border-red-side" : "border-blue-side",
+        dim && "opacity-45",
+      )}
     >
+      {active && (
+        // The side bar thickens and breathes in the turn colour: white for a human, the side colour for the AI.
+        <div aria-hidden className="absolute inset-x-0 -top-1 h-2.5 animate-turn-breathe bg-(--turn) motion-reduce:animate-none" />
+      )}
       <div className={cn("flex min-w-0 items-center gap-3", red && "flex-row-reverse text-right")}>
         {props.team && <TeamLogo id={props.team} name={props.name} className="size-10" />}
         <div className="grid min-w-0">
           <span className="truncate font-display text-3xl leading-none font-bold uppercase">{props.name}</span>
-          <span className={cn("truncate text-sm font-semibold", sideText(side))}>
+          <span className={cn("flex items-center gap-1.5 truncate text-sm font-semibold", red && "justify-end", sideText(side))}>
             {red ? "Red side" : "Blue side"}
-            {props.who && ` · ${props.who}`}
+            {active && props.turnLabel ? (
+              // The turn said in words too, so it never relies on the motion or the colour alone.
+              <span className={cn("px-1.5 font-display text-sm leading-5 font-bold tracking-wider uppercase", turn === "you" ? "bg-selection text-background" : cn("text-background", red ? "bg-red-side" : "bg-blue-side"))}>
+                {props.turnLabel}
+              </span>
+            ) : (
+              props.who && ` · ${props.who}`
+            )}
           </span>
         </div>
       </div>
