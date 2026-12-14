@@ -35,9 +35,9 @@ _Avoid_: Confirm, Ready
 The untimed pre-draft summary of both teams' comfort picks and weak matchups.
 _Avoid_: Scouting (on its own)
 
-**Scout panel**:
-The side panel during the draft that lists picks and bans worth considering for one team.
-_Avoid_: Scouting, scouting report
+**Stat panel**:
+One of the panels between the stats banner and the champion grid during the draft: Good picks right now / Best bans, the other team's weak spots or comfort picks, and the draft score.
+_Avoid_: Scout panel, scouting panel, scouting report
 
 **Comfort pick**:
 A champion a team has a strong record on.

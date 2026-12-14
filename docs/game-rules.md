@@ -11,17 +11,17 @@ Team, side and data source keep their defaults and sit in one compact row under 
 1. **Name** (two names in vs Friend).
 2. **Opponent (four tiles, one choice):** AI Easy ("Full help · No clock"), Normal ("Some help · 45 s turns", the default) or Hard ("No help · 30 s turns"), or Friend ("Two players · 30 s turns") on the same screen. Friend adds a second name field beside the first. **The AI always drafts at full strength** (it counters you, bans your best options and makes its best lane trades); difficulty only sets your clock and how much help you get:
 
-   | | Pick/ban clock | Scouting report before the draft (Pro) | Scouting panels (synergy, counters) | Counter-pick hints on cards | Suggested bans | Live draft score |
+   | | Pick/ban clock | Scouting report before the draft (Pro) | Good picks right now / Best bans | Their weak spots / comfort picks (Solo queue: strongest / most banned) | Draft score panel | "Into" tile on the banner |
    |---|---|---|---|---|---|---|
    | **Easy** ("Full help") | none: take as long as you like | yes | yes | yes | yes | yes |
-   | **Normal** ("Some help") | 45 s | yes | yes | yes | no | yes |
-   | **Hard** ("No help") | 30 s (real draft time) | yes | no | no | no | no: shown as "? vs ?", revealed on the result screen |
+   | **Normal** ("Some help") | 45 s | yes | no | yes | yes | yes |
+   | **Hard** ("No help") | 30 s (real draft time) | yes | no | no | no: hidden until the result screen | no |
    | **Friend**, helpers on (default) | 30 s | no | yes | yes | yes | yes |
-   | **Friend**, helpers off | 30 s | no | partners only | no | no | yes |
+   | **Friend**, helpers off | 30 s | no | no | no | yes | no |
 
-   Champion cards otherwise (win rate, pick rate, team records) look the same on every level. The trading phase is 60 seconds on every level.
+   The stats banner (win rate, team record, partner) looks the same on every level. The trading phase is 60 seconds on every level.
 
-   **Draft helpers (vs Friend only).** An on/off switch under the tiles, on by default and remembered for the next game. Off hides the ban suggestions (Suggested bans, "Their comfort picks · ban these", Most banned) and the counter-pick info (▲/▼ matchup hints on cards, Answers to their picks, Struggles against, Strongest now). Best partners (synergy with your picks), "Your comfort picks · protect" and the live score stay.
+   **Draft helpers (vs Friend only).** An on/off switch under the tiles, on by default and remembered for the next game. Off hides the suggestions (Good picks right now, Best bans) and the counter-pick info (the other team's weak spots and comfort picks, or Strongest right now and Most banned in Solo queue, and the banner's "Into" tile). The draft score panel stays.
 3. **Data source** (in the compact row):
    - **Pro** uses pro matches from LCK, LEC, LTA and LCS (GRID data): the pro meta, comfort and flex picks.
    - **Solo queue** uses Ranked Solo/Duo games played by Diamond+ players (Riot API): what wins in high-elo ranked. It's only selectable when solo queue stats have been built on the machine (`npm run crawl-soloq`, then `npm run stats-soloq`).
@@ -60,7 +60,12 @@ Pro draft order, 20 steps. Each human turn has **45 seconds on Normal** and **30
 
 Good values are green with an up arrow and bad ones red with a down arrow (within 2 points of 50% they're plain). A tile with no games behind it shows a dash and says why. A champion with fewer than 20 pro games in all patches gets an "Only N pro games: rough numbers" note. The lane is the one it would take once your picks are re-fitted around it, the same fit the scoring uses. On a ban turn the banner looks from the other team's side: their record with the champion, their picks, their lane. With nothing hovered it says what to do. The banner replaces the numbers that used to be on every champion card.
 
-**Scouting panels and the live draft score** are not in the new layout yet. They return as stat panels above the champion grid, with the suggested bans. Until then the help levels differ only in the scouting report before the draft and in whether the trading phase shows the draft scores, and the Draft helpers switch has nothing to hide.
+**Stat panels.** Between the banner and the champion grid, up to three panels help the player whose turn it is (vs Friend: whoever is drafting). Which ones show depends on the help level (table above); with none (Hard) the champion grid gets their space and shows more rows.
+- **Pick turn:** **Good picks right now**: the strongest pick (the one that would raise your draft score lead most), then champions that beat the enemy's latest picks in their lane, champions that fit your picks, and your team's comfort picks; up to six, no repeats, each with one reason and its number. **[Team] struggles against**: champions the other team has a losing record against (Solo queue: **Strongest right now**, the highest win rates this patch).
+- **Ban turn:** **Best bans**: what would raise the other team's score most if they picked it next, and by how much. **[Team] comfort picks**: the champions they play most, with their record, leaving out roles they've already filled (Solo queue: **Most banned**).
+- **Draft score** for both teams, with your five score parts by name (no Team history in Solo queue). Point at the total or a part to see what it means and the picks behind it.
+
+Clicking a champion in a panel hovers it in the grid and the banner (clearing a search or filter that hid it). Taken champions never appear. On a short window the panels show fewer entries, never half of one: the champion grid gives up a row first (2 rows under about 870 px of window height), and each panel always keeps its heading and two entries.
 
 On the result screen, point at a row name of the Draft scores table for what that score part means, at a team's number for the picks behind it, and at "Win chance" for how the scores turn into a percentage.
 

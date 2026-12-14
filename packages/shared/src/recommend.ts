@@ -52,6 +52,28 @@ export function recommendBans(idx: StatsIndex, d: DraftState, side: Side, count 
     .slice(0, count);
 }
 
+export interface PickSuggestion {
+  champ: ChampId;
+  /** how many points `side` would gain on the score gap by picking it now (lanes re-fitted) */
+  gain: number;
+}
+
+/**
+ * Strongest picks for `side` right now: the available champions that would raise its score lead the
+ * most if it picked them next. Deterministic (no noise), so the suggestion doesn't flicker.
+ */
+export function strongestPicks(idx: StatsIndex, d: DraftState, side: Side, count = 1): PickSuggestion[] {
+  if (d.teams[side].order.length >= 5) return [];
+  const base = gap(idx, d, side);
+  const taken = new Set(d.taken);
+  return idx
+    .pool()
+    .filter((c) => !taken.has(c))
+    .map((champ) => ({ champ, gain: gap(idx, withPick(idx, d, side, champ), side) - base }))
+    .sort((a, b) => b.gain - a.gain)
+    .slice(0, count);
+}
+
 // ---------- scouting panels ----------
 
 export interface ScoutRow {
