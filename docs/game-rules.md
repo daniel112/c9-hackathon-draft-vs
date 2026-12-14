@@ -51,6 +51,15 @@ Pro draft order, 20 steps. Each human turn has **45 seconds on Normal** and **30
 
 **Low time.** The clock sits in the bar above the grid with whose turn it is ("Your pick", "AI's ban"). At **10 seconds** left it turns red and beats once a second (on any clock, including the trading phase). At **5 seconds** on a human's turn the screen edges glow red, getting stronger each second, and the clock and the pick slot say what happens at 0: "Locks in [champion] in N" or "Random pick in N". With reduced motion turned on, the colours stay and the animation stops. None of this happens on Easy, which has no clock: the clock says "No clock" and nothing is ever locked in for you.
 
+**Champion stats banner.** Above the action bar, a banner describes the champion being hovered (yours, or the AI's while it chooses): its name, the position it's usually played in, how often it's picked and banned, and up to four tiles:
+
+- **Win rate** in the current patches.
+- **Your team's record** with it (Pro draft only), e.g. 7–3.
+- **With [champion]**: its win rate alongside the one of your picks it has played with most.
+- **Into [champion]**: its win rate against the enemy's champion in the lane it would take, once the enemy has one there. Hard and vs Friend with draft helpers off don't show this tile (no counter-pick information).
+
+Good values are green with an up arrow and bad ones red with a down arrow (within 2 points of 50% they're plain). A tile with no games behind it shows a dash and says why. A champion with fewer than 20 pro games in all patches gets an "Only N pro games: rough numbers" note. The lane is the one it would take once your picks are re-fitted around it, the same fit the scoring uses. On a ban turn the banner looks from the other team's side: their record with the champion, their picks, their lane. With nothing hovered it says what to do. The banner replaces the numbers that used to be on every champion card.
+
 **Scouting panels and the live draft score** are not in the new layout yet. They return as stat panels above the champion grid, with the suggested bans. Until then the help levels differ only in the scouting report before the draft and in whether the trading phase shows the draft scores, and the Draft helpers switch has nothing to hide.
 
 On the result screen, point at a row name of the Draft scores table for what that score part means, at a team's number for the picks behind it, and at "Win chance" for how the scores turn into a percentage.

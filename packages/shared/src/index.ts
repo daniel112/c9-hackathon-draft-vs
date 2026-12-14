@@ -10,3 +10,4 @@ export * from "./trading";
 export * from "./recommend";
 export * from "./minimap";
 export * from "./pacing";
+export * from "./banner";

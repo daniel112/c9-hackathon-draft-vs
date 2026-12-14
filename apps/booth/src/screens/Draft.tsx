@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeftRight, Ban, Check, Search, Star, X } from "lucide-react";
+import { ArrowDown, ArrowLeftRight, ArrowUp, Ban, Check, Search, Star, X } from "lucide-react";
 import {
   DEFAULT_WEIGHTS as W,
   LANES,
@@ -10,6 +10,7 @@ import {
   createRng,
   currentStep,
   filterPool,
+  championBanner,
   isDraftDone,
   newDraft,
   pickChampion,
@@ -27,6 +28,7 @@ import {
   type ScoreBreakdown,
   type ScoutRow,
   type TradeMove,
+  type Banner,
 } from "@draft-vs/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -289,6 +291,8 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
    * when banning, the opposing team's, so you can see what they play.
    */
   const viewTeam = session.teamIds?.[banning ? enemyOf(actingSide) : actingSide];
+  /** The banner's point of view: the drafting side on a pick, the other side on a ban (what they'd do with it). */
+  const bannerView: Side = step?.type === "ban" ? enemyOf(step.side) : (step?.side ?? actingSide);
   const visible = filterPool(idx, draft, { query, position, team: teamPool ? viewTeam : undefined });
 
   const phaseLabel = scouting
@@ -413,7 +417,20 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
         ) : (
           step && (
             <>
-              {/* Room for the champion stats banner and the stat panels. */}
+              <StatsBanner
+                banner={
+                  shownHover
+                    ? championBanner(idx, draft, shownHover, {
+                        view: bannerView,
+                        whose: bannerView === actingSide ? "your" : "their",
+                        team: session.source === "pro" ? session.teamIds?.[bannerView] : undefined,
+                        counters: assist.counters,
+                      })
+                    : undefined
+                }
+                prompt={humanTurn ? `Click a champion to see its numbers before you ${step.type}.` : "The AI is choosing…"}
+              />
+              {/* Room for the stat panels (#14). */}
               <div className="min-h-0 flex-1" aria-hidden />
 
               {/* One bar right above the grid: search, the clock, filters. Everything you act on is here. */}
@@ -529,6 +546,63 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
 }
 
 // ---------- layout pieces ----------
+
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+const TONE_TEXT = { good: "text-good", bad: "text-bad", even: "" } as const;
+
+/**
+ * The hovered champion: name, usual position, pick and ban rates, and up to four stat tiles.
+ * Fixed height, so the rows below never squeeze it; with nothing hovered it shows a neutral prompt.
+ */
+function StatsBanner(props: { banner?: Banner; prompt: string }) {
+  const b = props.banner;
+  return (
+    <section aria-label="Hovered champion" aria-live="polite" className="relative h-48 shrink-0 overflow-hidden border border-border bg-muted/30">
+      {!b ? (
+        <p className="grid h-full place-items-center px-4 text-center text-lg text-muted-foreground">{props.prompt}</p>
+      ) : (
+        <>
+          <ChampionSplash key={b.champ} id={b.champ} name="" className="opacity-60" />
+          <div aria-hidden className="absolute inset-0 bg-linear-to-r from-black via-black/75 to-black/40" />
+          <div className="relative grid h-full grid-rows-[auto_minmax(0,1fr)] gap-2 p-3">
+            <div className="flex min-w-0 items-baseline gap-4">
+              <span className="max-w-[60%] shrink-0 truncate font-display text-5xl leading-none font-extrabold uppercase italic">{b.name}</span>
+              <span className="truncate text-base text-muted-foreground">
+                {b.usualLane && `Usually ${b.usualLane === "bot" ? "bot lane" : b.usualLane} · `}Picked in {pct(b.pickRate)} · Banned in {pct(b.banRate)}
+              </span>
+              {b.lowData && (
+                <span className="ml-auto shrink-0 self-center border border-white/30 bg-black/60 px-2 text-base text-muted-foreground">
+                  Only {b.games} pro {b.games === 1 ? "game" : "games"}: rough numbers
+                </span>
+              )}
+            </div>
+            <ul className="grid auto-cols-fr grid-flow-col gap-2">
+              {b.tiles.map((t) => (
+                <li key={t.key} className="grid min-w-0 content-center gap-1 border border-white/20 bg-black/70 px-3">
+                  <span className={cn("flex items-center gap-1 font-display text-4xl leading-none font-bold tabular-nums", t.tone && TONE_TEXT[t.tone])}>
+                    {t.value === undefined ? (
+                      <span className="text-muted-foreground" aria-label="no data">
+                        –
+                      </span>
+                    ) : (
+                      <>
+                        {/* The arrow says good or bad without the colour. */}
+                        {t.tone === "good" && <ArrowUp aria-label="good" className="size-6 shrink-0" />}
+                        {t.tone === "bad" && <ArrowDown aria-label="bad" className="size-6 shrink-0" />}
+                        {t.value}
+                      </>
+                    )}
+                  </span>
+                  <span className="line-clamp-2 text-base leading-tight text-muted-foreground" title={t.label}>{t.label}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
 
 /** Filter controls in the action bar: one look, white when on. */
 const FILTER =
