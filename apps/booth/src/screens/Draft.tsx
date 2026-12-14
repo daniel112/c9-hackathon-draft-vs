@@ -478,7 +478,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                   side={actingSide}
                   teams={teams}
                   team={session.teamIds?.[actingSide]}
-                  enemyName={teams ? idx.teamName(session.teamIds![enemyOf(actingSide)]!) : undefined}
+                  enemyTeam={teams ? session.teamIds?.[enemyOf(actingSide)] : undefined}
                   score={{ mine: live[actingSide], theirs: live[enemyOf(actingSide)].total }}
                   onChampion={hoverFromPanel}
                 />
@@ -636,7 +636,8 @@ function StatPanels(props: {
   side: Side;
   teams: boolean;
   team?: string;
-  enemyName?: string;
+  /** the other team (Pro draft): its logo heads the panels about it */
+  enemyTeam?: string;
   score: { mine: ScoreBreakdown; theirs: number };
   onChampion: (c: ChampId) => void;
 }) {
@@ -644,8 +645,9 @@ function StatPanels(props: {
   const heading: Record<Exclude<PanelKind, "score">, string> = {
     goodPicks: "Good picks right now",
     bestBans: "Best bans",
-    struggles: `${props.enemyName ?? "They"} struggles against`,
-    comfort: `${props.enemyName ?? "Their"} comfort picks`,
+    // Short and fixed, so it never truncates: the logo in front says which team (as in its column).
+    struggles: "Weak against",
+    comfort: "Comfort picks",
     strongest: "Strongest right now",
     mostBanned: "Most banned",
   };
@@ -709,9 +711,14 @@ function StatPanels(props: {
         const entries = props.panels.find((p) => p.kind === kind)?.entries ?? [];
         return (
           <div key={kind} className={box}>
-            <h3 className={head} title={heading[kind]}>
-              {heading[kind]}
-            </h3>
+            {props.enemyTeam && (kind === "struggles" || kind === "comfort") ? (
+              <h3 className={cn(head, "flex items-center gap-2")} title={`${idx.teamName(props.enemyTeam)} ${heading[kind].toLowerCase()}`}>
+                <TeamLogo id={props.enemyTeam} name={idx.teamName(props.enemyTeam)} className="size-6 shrink-0" />
+                <span className="truncate">{heading[kind]}</span>
+              </h3>
+            ) : (
+              <h3 className={head}>{heading[kind]}</h3>
+            )}
             {entries.length === 0 ? (
               <p className="text-base text-muted-foreground">{empty[kind]}</p>
             ) : (
