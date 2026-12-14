@@ -55,6 +55,8 @@ export interface TeamInfo {
   name: string;
   games: number;
   wins: number;
+  /** Its record on each side (stats files built before this have none: the general side rate is used). */
+  sides?: Record<Side, { games: number; wins: number }>;
 }
 
 /**

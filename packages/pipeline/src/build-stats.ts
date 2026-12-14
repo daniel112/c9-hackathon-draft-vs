@@ -97,9 +97,17 @@ function buildTeamStats(games: ValidGame[]): { teams: TeamInfo[]; teamChamps: Te
   for (const g of games) {
     for (const t of g.teams) {
       const won = t.teamId === g.winner ? 1 : 0;
-      const info = teams.get(t.teamId) ?? { id: t.teamId, name: names.get(t.teamId) ?? t.teamId, games: 0, wins: 0 };
+      const info = teams.get(t.teamId) ?? {
+        id: t.teamId,
+        name: names.get(t.teamId) ?? t.teamId,
+        games: 0,
+        wins: 0,
+        sides: { blue: { games: 0, wins: 0 }, red: { games: 0, wins: 0 } },
+      };
       info.games++;
       info.wins += won;
+      info.sides![t.side].games++;
+      info.sides![t.side].wins += won;
       teams.set(t.teamId, info);
       const enemy = g.teams.find((o) => o.teamId !== t.teamId)!;
       for (const c of t.champs) {

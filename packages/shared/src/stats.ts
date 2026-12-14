@@ -1,4 +1,4 @@
-import type { ChampId, Lane, StatsFile, TeamChampRow, TeamInfo } from "./types";
+import type { ChampId, Lane, Side, StatsFile, TeamChampRow, TeamInfo } from "./types";
 import { LANES } from "./types";
 
 export interface StatsOptions {
@@ -180,6 +180,23 @@ export class StatsIndex {
     const r = this.teamRecord(team, champ);
     const k = this.opts.teamSmoothingK;
     return (r.wins + this.winRate(champ, lane) * k) / (r.games + k);
+  }
+
+  /**
+   * How much better than usual a side does, as a win-rate edge (blue +0.03 means 3 points above 50%).
+   * Without a team: the general blue-side rate (red gets the opposite). With a team: the team's win rate on
+   * that side minus its overall win rate, pulled toward the general edge (teamSmoothingK games' worth), so a
+   * team with few games on a side keeps close to the general number. Team strength itself is not in it.
+   */
+  sideEdge(side: Side, team?: string): { edge: number; general: number; record?: { games: number; wins: number; overall: number } } {
+    const general = (side === "blue" ? 1 : -1) * (this.sideWr - 0.5);
+    const t = team ? this.teamList.find((x) => x.id === team) : undefined;
+    const r = t?.sides?.[side];
+    if (!t || !r || !t.games) return { edge: general, general };
+    const k = this.opts.teamSmoothingK;
+    const overall = t.wins / t.games;
+    const raw = r.games ? r.wins / r.games - overall : 0;
+    return { edge: (raw * r.games + general * k) / (r.games + k), general, record: { ...r, overall } };
   }
 
   /** How this team does when the opponent plays this champion, pulled toward 50%. */

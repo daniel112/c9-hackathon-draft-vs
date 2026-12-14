@@ -176,7 +176,7 @@ Points are `(winRate − 50%) × 100`, so a 53% win rate is worth +3 points. Eac
 | Champion strength | Σ over 5 lanes of points(champion's win rate in that lane), minus **4** for each champion with fewer than 10 all-time games in that lane | 1 |
 | Lane matchups | Σ over lanes where both sides have picked: points(my champion vs theirs) | 1 |
 | Team synergy | Σ over the 10 teammate pairs: points(pair win rate) | 0.3 |
-| Side advantage | ± points(blue side win rate) × 0.5. Blue wins 52.9%, so about +1.5 for blue and −1.5 for red | 1 |
+| Side advantage | Half the side's edge in points. Without a pro team (Solo queue): ± points(blue side win rate) × 0.5; blue wins 53.0%, so +1.5 for blue and −1.5 for red. With a pro team: the team's win rate on its side minus its overall win rate, pulled toward that general edge (k = 20 games, `sideEdge` in `stats.ts`), × 100 × 0.5. Cloud9 Kia is 50–19 on blue and 39–33 on red (63.1% overall), so about +4.0 on blue and −3.8 on red | 1 |
 | Team history (Pro draft only) | Σ over the enemy's picks: points(your team's record against that champion, pulled toward 50% with k = 20) | 0.5 |
 | **Draft score** | **50 + the sum of the above** | |
 

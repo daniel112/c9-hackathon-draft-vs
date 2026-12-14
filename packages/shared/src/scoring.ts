@@ -62,7 +62,8 @@ export function scoreTeam(
   let teamHistory = 0;
   if (team) for (const l of LANES) if (theirs.picks[l]) teamHistory += pts(idx.teamVsRate(team, theirs.picks[l]!));
 
-  const sideBonus = side === "blue" ? pts(idx.sideWr) : -pts(idx.sideWr);
+  // Half the side's edge (the other half is the opponent's own edge on its side), per team when there is one.
+  const sideBonus = idx.sideEdge(side, team).edge * 100;
   const parts = {
     champStrength: champStrength * w.champStrength,
     laneMatchups: laneMatchups * w.laneMatchups,

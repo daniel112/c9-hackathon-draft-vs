@@ -1341,7 +1341,10 @@ export function explainScore(idx: StatsIndex, d: DraftState, side: Side, team?: 
         return [{ text: `vs ${idx.name(c)}: ${pctText(idx.teamVsRate(team, c))} (${r.vsWins}–${r.vsGames - r.vsWins})`, pts: sidePts(idx.teamVsRate(team, c)) * W.teamHistory }];
       })
     : [];
-  const sideVal = (side === "blue" ? 1 : -1) * sidePts(idx.sideWr) * W.side * 0.5;
+  const sideInfo = idx.sideEdge(side, team);
+  const sideVal = sideInfo.edge * 100 * W.side * 0.5;
+  const sideName = side === "blue" ? "Blue" : "Red";
+  const rec = sideInfo.record;
   const byImpact = (xs: ScoreLine[]) => [...xs].sort((a, b) => Math.abs(b.pts) - Math.abs(a.pts)).slice(0, 5);
 
   return {
@@ -1366,9 +1369,13 @@ export function explainScore(idx: StatsIndex, d: DraftState, side: Side, team?: 
       empty: "Counts from your second pick.",
     },
     side: {
-      about: `Blue side wins ${pctText(idx.sideWr)} of games in this data.`,
-      how: "Half of the blue-side edge goes to blue and the same amount comes off red. It's fixed for the whole draft.",
-      lines: [{ text: `${side === "blue" ? "Blue" : "Red"} side`, pts: sideVal }],
+      about: rec
+        ? `${teamName} wins ${pctText(rec.games ? rec.wins / rec.games : rec.overall)} on ${side} side (${rec.wins}–${rec.games - rec.wins}) and ${pctText(rec.overall)} overall.`
+        : `Blue side wins ${pctText(idx.sideWr)} of games in this data.`,
+      how: rec
+        ? `Half of how much better (or worse) the team does on this side than overall, in points. Few games on a side pull it toward the usual ${sideName.toLowerCase()}-side ${signed(sideInfo.general * 50)}. It's fixed for the whole draft.`
+        : "Half of the blue-side edge goes to blue and the same amount comes off red. It's fixed for the whole draft.",
+      lines: [{ text: `${sideName} side`, pts: sideVal }],
       empty: "",
     },
     teamHistory: {
