@@ -15,7 +15,7 @@ export interface BannerTile {
   key: "winRate" | "team" | "partner" | "lane";
   /** big value, e.g. "54%" or "7–3"; undefined = no games behind it (shown as a dash) */
   value?: string;
-  /** under the value: what it is ("Win rate", "With Nami", "Into Ahri") or why it's empty */
+  /** under the value: what it is ("Pro win rate", "With Nami", "Into Ahri") or why it's empty */
   label: string;
   /** colour hint, also said in words by the UI for readers who can't see colour */
   tone?: Tone;
@@ -72,9 +72,9 @@ export function championBanner(idx: StatsIndex, draft: DraftState, champ: ChampI
 }
 
 export function winRateTile(idx: StatsIndex, champ: ChampId): BannerTile {
-  if (idx.games(champ) <= 0) return { key: "winRate", label: "Win rate · no games" };
+  if (idx.games(champ) <= 0) return { key: "winRate", label: "Pro win rate · no games" };
   const wr = idx.winRate(champ);
-  return { key: "winRate", value: pct(wr), label: "Win rate", tone: toneOf(wr) };
+  return { key: "winRate", value: pct(wr), label: "Pro win rate", tone: toneOf(wr) };
 }
 
 /**
