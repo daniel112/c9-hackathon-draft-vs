@@ -79,5 +79,9 @@ export async function exportCsv(): Promise<string> {
 
 export const clearLeaderboard = () => db.entries.clear();
 
-/** Player-facing help level for a stored `mode`. Two-player rows are stored as "local" and read "Friend". */
-export const helpLevelLabel = (mode: string): string => (mode === "local" ? "Friend" : mode.charAt(0).toUpperCase() + mode.slice(1));
+/**
+ * Player-facing help level for a stored `mode`. The ids stay "easy" / "normal" / "hard" (saved in leaderboard
+ * rows) but the levels are named Normal, Hard and Pro. Two-player rows are stored as "local" and read "Friend".
+ */
+export const HELP_LEVEL_LABEL = { easy: "Normal", normal: "Hard", hard: "Pro", local: "Friend" } as const;
+export const helpLevelLabel = (mode: string): string => (HELP_LEVEL_LABEL as Record<string, string>)[mode] ?? mode;

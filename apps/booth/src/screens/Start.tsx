@@ -6,7 +6,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import type { Mode } from "../App";
-import { useLeaderboard } from "../lib/leaderboard";
+import { SplashWall } from "../components/SplashWall";
+import { HELP_LEVEL_LABEL, useLeaderboard } from "../lib/leaderboard";
 import { TeamLogo } from "../components/TeamLogo";
 import type { DataSource } from "../lib/stats";
 
@@ -27,9 +28,10 @@ export interface StartChoice {
 
 /** Three help levels and Friend, one choice. The AI drafts at full strength on every level. */
 const OPPONENTS: { id: Mode; label: string; sub: string; clock: string }[] = [
-  { id: "easy", label: "Easy", sub: "Full help", clock: "No clock" },
-  { id: "normal", label: "Normal", sub: "Some help", clock: "45 s turns" },
-  { id: "hard", label: "Hard", sub: "No help", clock: "30 s turns" },
+  // Ids are stored in leaderboard rows; the names players see are Normal, Hard and Pro (HELP_LEVEL_LABEL).
+  { id: "easy", label: HELP_LEVEL_LABEL.easy, sub: "Full help", clock: "No clock" },
+  { id: "normal", label: HELP_LEVEL_LABEL.normal, sub: "Some help", clock: "45 s turns" },
+  { id: "hard", label: HELP_LEVEL_LABEL.hard, sub: "No help", clock: "30 s turns" },
   { id: "local", label: "Friend", sub: "Two players", clock: "30 s turns" },
 ];
 
@@ -72,7 +74,8 @@ export function Start(props: {
 }) {
   const [p1, setP1] = useState(props.initial?.nicknames.blue ?? "");
   const [p2, setP2] = useState(props.initial?.mode === "local" ? props.initial.nicknames.red : "");
-  const [mode, setMode] = useState<Mode>(props.initial?.mode ?? "normal");
+  // Default: the "easy" id, shown as Normal (full help, no clock), so a first-timer starts with every hint.
+  const [mode, setMode] = useState<Mode>(props.initial?.mode ?? "easy");
   const [source, setSource] = useState<DataSource>(props.initial?.source === "soloq" && props.soloqInfo ? "soloq" : "pro");
   const [side, setSide] = useState<Side | "random">(props.initial?.side ?? "random");
   const [team, setTeam] = useState<string | undefined>(props.initial?.team ?? props.defaultTeam);
@@ -119,7 +122,7 @@ export function Start(props: {
       team2: friend && team2 !== RANDOM ? team2 : undefined,
       helpers: friend ? helpers : undefined,
       // nicknames.blue = player 1, nicknames.red = player 2 / AI; App maps them to real sides.
-      nicknames: { blue: clean(p1), red: friend ? clean(p2) : `AI (${mode})` },
+      nicknames: { blue: clean(p1), red: friend ? clean(p2) : `AI (${HELP_LEVEL_LABEL[mode]})` },
     });
   };
 
@@ -190,25 +193,16 @@ export function Start(props: {
     <div className="mx-auto grid w-full max-w-[1400px] border bg-black lg:h-[calc(100dvh-9.5rem)] lg:min-h-[560px] lg:grid-cols-[5fr_7fr] lg:overflow-hidden">
       {/* setup */}
       <section className="flex min-h-0 flex-col [scrollbar-color:rgb(255_255_255/0.25)_transparent] [scrollbar-width:thin] lg:overflow-y-auto lg:border-r">
-        <div className="relative flex h-36 shrink-0 items-end overflow-hidden px-6 pb-4 sm:h-44 lg:h-40 lg:px-8">
-          <div aria-hidden className="absolute inset-0 grid grid-cols-3">
-            {props.heroChampions.slice(0, 3).map((c) => (
-              <img
-                key={c}
-                src={`/icons/splash/${c}.jpg`}
-                alt=""
-                draggable={false}
-                className="size-full object-cover object-[center_25%] opacity-50 grayscale"
-              />
-            ))}
-          </div>
-          <div aria-hidden className="absolute inset-0 bg-linear-to-t from-black to-transparent" />
+        <div className="relative flex h-36 shrink-0 items-end overflow-hidden px-6 pb-4 sm:h-44 lg:h-auto lg:min-h-40 lg:flex-1 lg:px-8">
+          {/* The most-played pro champions, in colour, drifting behind the wordmark. */}
+          <SplashWall champions={props.heroChampions} className="absolute inset-0" />
+          <div aria-hidden className="absolute inset-0 bg-linear-to-t from-black via-black/40 to-black/10" />
           <h1 className="relative font-display text-7xl leading-[0.8] font-extrabold uppercase italic sm:text-8xl">
             Draft<span className="text-primary">/VS</span>
           </h1>
         </div>
 
-        <div className="grid flex-1 content-center gap-4 p-6 lg:px-8 lg:py-6">
+        <div className="grid flex-1 content-center gap-4 p-6 lg:flex-none lg:px-8 lg:py-6">
           <p className="font-display text-2xl font-bold tracking-wide uppercase lg:text-3xl">Out-draft the pros.</p>
 
           <div className="grid gap-2">
