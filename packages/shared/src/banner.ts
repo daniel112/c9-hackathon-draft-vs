@@ -44,6 +44,11 @@ export interface BannerOptions {
   whose: "your" | "their";
   /** the view side's pro team; undefined in Solo queue or with no team (no team record tile) */
   team?: string;
+  /**
+   * vs the AI: the other team. The team tile then shows their record against the champion instead of
+   * the view side's own record, so the banner reads the same on every turn.
+   */
+  enemyTeam?: string;
   /** counter-pick information is on for this help level (lane opponent tile) */
   counters: boolean;
 }
@@ -56,7 +61,8 @@ export function championBanner(idx: StatsIndex, draft: DraftState, champ: ChampI
   // All patches, like the win rate's fallback and the team record: the recent window alone is often thin.
   const games = LANES.reduce((n, l) => n + idx.roleGames(champ, l), 0);
   const tiles: BannerTile[] = [winRateTile(idx, champ)];
-  if (o.team) tiles.push(teamTile(idx, champ, o.team));
+  if (o.enemyTeam) tiles.push(enemyTeamTile(idx, champ, o.enemyTeam));
+  else if (o.team) tiles.push(teamTile(idx, champ, o.team));
   tiles.push(partnerTile(idx, draft, champ, o.view, o.whose));
   if (o.counters) tiles.push(laneTile(idx, draft, champ, o.view));
   return {
@@ -87,6 +93,17 @@ export function teamTile(idx: StatsIndex, champ: ChampId, team: string): BannerT
   const label = `${name} record`;
   if (r.games === 0) return { key: "team", label: `${name} · never played` };
   return { key: "team", value: `${r.wins}–${r.games - r.wins}`, label, tone: toneOf(r.wins / r.games) };
+}
+
+/**
+ * The other team's record against the champion (all patches), e.g. "2–5": games where the champion was on
+ * the other side. Good (for you) when they lost most of them.
+ */
+export function enemyTeamTile(idx: StatsIndex, champ: ChampId, team: string): BannerTile {
+  const r = idx.teamRecord(team, champ);
+  const name = idx.teamName(team);
+  if (r.vsGames === 0) return { key: "team", label: `${name} · never faced it` };
+  return { key: "team", value: `${r.vsWins}–${r.vsGames - r.vsWins}`, label: `${name} record vs it`, tone: toneOf(1 - r.vsWins / r.vsGames) };
 }
 
 /**

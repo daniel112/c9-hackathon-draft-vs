@@ -145,6 +145,20 @@
     color: var(--muted-foreground);
 }
 
+/* Slim, square scrollbar in the app's look: a faint track, a grey thumb that turns white on hover.
+   The booth runs Chrome; WebKit pseudo-elements give exact control (Firefox falls back to thin). */
+@utility scroll-slim {
+    scrollbar-gutter: stable;
+    &::-webkit-scrollbar { width: 6px; height: 6px; }
+    &::-webkit-scrollbar-track { background: color-mix(in oklab, var(--foreground) 8%, transparent); }
+    &::-webkit-scrollbar-thumb { background: color-mix(in oklab, var(--foreground) 35%, transparent); }
+    &::-webkit-scrollbar-thumb:hover { background: var(--selection); }
+    @supports not selector(::-webkit-scrollbar) {
+        scrollbar-width: thin;
+        scrollbar-color: color-mix(in oklab, var(--foreground) 35%, transparent) transparent;
+    }
+}
+
 /* Draft: low-time warning (10 s or less). Each animation restarts every second (keyed on the
    seconds left), so it beats with the countdown. Reduced motion keeps the colours, drops the motion. */
 @theme {
@@ -168,8 +182,29 @@
 
 /* Draft: whose turn it is. The drafting column's top bar breathes in its turn colour (--turn: white
    on a human's turn, the side colour on the AI's). Reduced motion keeps the bar, drops the breathing. */
+/* Start screen: the splash wall's two columns drift in opposite directions at different speeds. Each column
+   holds its cards twice and moves by half its height, so the loop is seamless. */
+@theme {
+    --animate-wall-up: wall-up 70s linear infinite;
+    --animate-wall-down: wall-down 95s linear infinite;
+    @keyframes wall-up {
+        from { transform: translateY(0); }
+        to { transform: translateY(-50%); }
+    }
+    @keyframes wall-down {
+        from { transform: translateY(-50%); }
+        to { transform: translateY(0); }
+    }
+}
+
 @theme {
     --animate-turn-breathe: turn-breathe 1.6s ease-in-out infinite;
+    /* the ban slot being filled: its frame blinks white */
+    --animate-slot-blink: slot-blink 1s ease-in-out infinite;
+    @keyframes slot-blink {
+        0%, 100% { border-color: var(--selection); }
+        50% { border-color: transparent; }
+    }
     @keyframes turn-breathe {
         0%, 100% { opacity: 0.45; }
         50% { opacity: 1; }
