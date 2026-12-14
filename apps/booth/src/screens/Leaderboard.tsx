@@ -105,13 +105,40 @@ export function Leaderboard(props: { onBack: () => void; champions: ChampionInfo
                   <TableCell>
                     <Tooltip>
                       <TooltipTrigger asChild>
-                        <div className="flex w-fit gap-1">
-                          {r.champions.map((name, j) => (
-                            <ChampionIcon key={j} id={idByName.get(name)} name={name} className="size-8 text-sm" />
-                          ))}
+                        <div className="flex w-fit items-start gap-1">
+                          {r.champions.map((name, j) => {
+                            // The player's MVP (won) or ACE (lost), framed and labelled as on the Result screen.
+                            const award = r.award?.champion === j ? r.award.kind : undefined;
+                            return (
+                              <div key={j} className="grid justify-items-center">
+                                <div
+                                  className={cn(
+                                    "border-2 border-transparent",
+                                    award === "MVP" && "border-selection",
+                                    award === "ACE" && "border-muted-foreground",
+                                  )}
+                                >
+                                  <ChampionIcon id={idByName.get(name)} name={name} className="size-9 rounded-none text-sm" />
+                                </div>
+                                {award && (
+                                  <span
+                                    className={cn(
+                                      "w-full text-center font-display text-sm leading-4 font-extrabold tracking-wider text-black",
+                                      award === "MVP" ? "bg-selection" : "bg-muted-foreground",
+                                    )}
+                                  >
+                                    {award}
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
                       </TooltipTrigger>
-                      <TooltipContent className="text-sm">{r.champions.join(" / ")}</TooltipContent>
+                      <TooltipContent className="text-sm">
+                        {r.champions.join(" / ")}
+                        {r.award && ` · ${r.award.kind}: ${r.champions[r.award.champion]}`}
+                      </TooltipContent>
                     </Tooltip>
                   </TableCell>
                 </TableRow>

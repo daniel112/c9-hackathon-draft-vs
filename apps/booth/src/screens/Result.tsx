@@ -136,6 +136,8 @@ export function Result(props: {
     props.onSaved();
     const humans: Side[] = session.mode === "local" ? ["blue", "red"] : [session.playerSide];
     for (const side of humans) {
+      const star = sim.winner === side ? sim.mvp : sim.ace;
+      const lane = LANES.findIndex((l) => star && draft.teams[side].picks[l] === star);
       void saveEntry({
         nickname: session.nicknames[side],
         score: result[side].total,
@@ -149,6 +151,7 @@ export function Result(props: {
           session.teamIds?.[side] && session.teamIds[other(side)]
             ? [session.teamIds[side]!, session.teamIds[other(side)]!]
             : undefined,
+        award: lane >= 0 ? { champion: lane, kind: sim.winner === side ? "MVP" : "ACE" } : undefined,
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

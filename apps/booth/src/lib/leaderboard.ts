@@ -17,6 +17,9 @@ export interface LeaderboardEntry {
   matchup?: string;
   /** Pro draft: [your team id, opponent team id], for logos */
   teamIds?: [string, string];
+  /** this player's best performer in the simulated game: MVP if they won, ACE if they lost (index into `champions`);
+   * missing on rows saved before MVP/ACE existed */
+  award?: { champion: number; kind: "MVP" | "ACE" };
   createdAt: number;
 }
 
@@ -67,12 +70,12 @@ export function useLeaderboard(limit = 10, range: Range = "all", source: DataSou
 /** Admin: export all rows as CSV text (local only; leaderboard rows are not GRID data). */
 export async function exportCsv(): Promise<string> {
   const rows = await db.entries.orderBy("createdAt").toArray();
-  const head = "nickname,score,won,mode,source,patch,champions,createdAt";
+  const head = "nickname,score,won,mode,source,patch,champions,award,createdAt";
   const esc = (s: string) => `"${s.replaceAll('"', '""')}"`;
   return [
     head,
     ...rows.map((r) =>
-      [esc(r.nickname), r.score, r.won, r.mode, entrySource(r), r.patch, esc(r.champions.join(" / ")), new Date(r.createdAt).toISOString()].join(","),
+      [esc(r.nickname), r.score, r.won, r.mode, entrySource(r), r.patch, esc(r.champions.join(" / ")), r.award ? esc(`${r.award.kind} ${r.champions[r.award.champion] ?? ""}`) : "", new Date(r.createdAt).toISOString()].join(","),
     ),
   ].join("\n");
 }
