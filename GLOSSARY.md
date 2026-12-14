@@ -36,7 +36,7 @@ The untimed pre-draft summary of both teams' comfort picks and weak matchups.
 _Avoid_: Scouting (on its own)
 
 **Stat panel**:
-One of the panels between the stats banner and the champion grid during the draft: Good picks right now / Best bans, the other team's weak spots or comfort picks, and the draft score.
+One of the panels in the scouting columns beside the champion cards during the draft: Good picks right now / Best bans and the draft score (yours, left), the other team's weak spots, comfort picks and answers to their picks (theirs, right).
 _Avoid_: Scout panel, scouting panel, scouting report
 
 **Comfort pick**:

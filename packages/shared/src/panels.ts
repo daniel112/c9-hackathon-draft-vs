@@ -20,7 +20,7 @@ import {
 
 const other = (s: Side): Side => (s === "blue" ? "red" : "blue");
 
-/** One line in a panel: a champion, one short reason, and the number behind it. */
+/** One line in a panel: a champion, one short reason ("" for Best bans: the heading says it), and the number behind it. */
 export interface PanelEntry {
   champ: ChampId;
   /** one line, e.g. "Beats Gnar top" */
@@ -59,7 +59,7 @@ export function goodPicks(idx: StatsIndex, d: DraftState, side: Side, cap = PANE
 
 /** "Best bans" for `side`: what would help the enemy most if they picked it next, and by how much. */
 export function bestBans(idx: StatsIndex, d: DraftState, side: Side, cap = PANEL_CAP): PanelEntry[] {
-  return recommendBans(idx, d, side, cap).map((b) => ({ champ: b.champ, reason: "Raises their score", value: signed(b.threat), tone: "bad" }));
+  return recommendBans(idx, d, side, cap).map((b) => ({ champ: b.champ, reason: "", value: signed(b.threat), tone: "bad" }));
 }
 
 /** Help-level flags the panels depend on (the Draft screen's `Assist`). */
@@ -80,11 +80,15 @@ export type PanelKind = "goodPicks" | "bestBans" | "struggles" | "strongest" | "
  * Which panels show, left to right. `teams`: Pro draft with pro teams (Solo queue has none, so it gets
  * the Solo queue versions of the middle panel).
  */
-export function statPanels(help: PanelHelp, turn: "pick" | "ban", teams: boolean): PanelKind[] {
+export function statPanels(help: PanelHelp, turn: "pick" | "ban", teams: boolean, fixed = false): PanelKind[] {
   const out: PanelKind[] = [];
   if (help.scoutPanels) {
     if (help.suggestions) out.push(turn === "pick" ? "goodPicks" : "bestBans");
-    if (help.counters) out.push(turn === "pick" ? (teams ? "struggles" : "strongest") : teams ? "comfort" : "mostBanned");
+    if (help.counters) {
+      // vs the AI the other team's panels stay put all draft (both, whatever the turn); vs Friend they follow the turn.
+      if (fixed) out.push(...((teams ? ["struggles", "comfort"] : ["strongest", "mostBanned"]) as PanelKind[]));
+      else out.push(turn === "pick" ? (teams ? "struggles" : "strongest") : teams ? "comfort" : "mostBanned");
+    }
   }
   if (help.liveScore) out.push("score");
   return out;
