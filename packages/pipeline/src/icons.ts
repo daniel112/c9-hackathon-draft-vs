@@ -38,6 +38,29 @@ export const laneIconUrl = (lane: Lane) =>
   `https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-clash/global/default/assets/images/position-selector/positions/icon-position-${LANE_ASSET[lane]}.png`;
 
 /** Download the five lane icons if missing. Returns how many were downloaded. */
+/**
+ * Riot's minimap objective icons (via CommunityDragon, as fogline uses), saved as generated/icons/objective-{name}.png
+ * with "_" as "-" (the app serves only letters, digits and hyphens).
+ */
+export const OBJECTIVE_ICONS = ["dragon", "dragon_elder", "baron", "riftherald", "grub", "atakhan_v"] as const;
+const objectiveIconUrl = (name: string) => `https://raw.communitydragon.org/latest/game/assets/ux/minimap/icons/${name}.png`;
+
+export async function fetchObjectiveIcons(dir = ICON_DIR, fetchBytes: FetchBytes = defaultFetchBytes): Promise<{ downloaded: number; failed: string[] }> {
+  let downloaded = 0;
+  const failed: string[] = [];
+  for (const name of OBJECTIVE_ICONS) {
+    const file = resolve(dir, `objective-${name.replaceAll("_", "-")}.png`);
+    if (existsSync(file) && statSync(file).size > 0) continue;
+    try {
+      writeFileSync(file, await fetchBytes(objectiveIconUrl(name)));
+      downloaded++;
+    } catch {
+      failed.push(name);
+    }
+  }
+  return { downloaded, failed };
+}
+
 export async function fetchLaneIcons(dir = ICON_DIR, fetchBytes: FetchBytes = defaultFetchBytes): Promise<{ downloaded: number; failed: string[] }> {
   mkdirSync(dir, { recursive: true });
   const out = { downloaded: 0, failed: [] as string[] };
@@ -165,6 +188,9 @@ export async function updateIcons(log: (s: string) => void = console.log) {
     const lanes = await fetchLaneIcons();
     if (lanes.downloaded) log(`icons: ${lanes.downloaded} lane icons downloaded`);
     if (lanes.failed.length) log(`  lane icons failed: ${lanes.failed.join(", ")}`);
+    const objectives = await fetchObjectiveIcons();
+    if (objectives.downloaded) log(`icons: ${objectives.downloaded} objective icons downloaded`);
+    if (objectives.failed.length) log(`  objective icons failed: ${objectives.failed.join(", ")}`);
   } catch (e) {
     log(`icons: skipped (${(e as Error).message})`);
   }

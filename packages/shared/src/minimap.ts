@@ -176,3 +176,81 @@ export function toMinimap(pos: PositionsFile, p: MapPoint): { left: number; top:
     top: Math.min(1, Math.max(0, 1 - (p.y - min.y) / (max.y - min.y))),
   };
 }
+
+/** An objective that can be up on the map, by its minimap icon. */
+export type LiveObjective = "dragon" | "elder" | "grubs" | "herald" | "atakhan" | "baron";
+/** Where each live objective sits (`PositionsFile.objectives` keys); Elder uses the Dragon pit. */
+export const LIVE_OBJECTIVE_PIT: Record<LiveObjective, string> = {
+  dragon: "dragon",
+  elder: "dragon",
+  grubs: "voidGrubs",
+  herald: "riftHerald",
+  atakhan: "atakhan",
+  baron: "baron",
+};
+/** Spawn rules (minutes), as in the current game. */
+export const SPAWN = {
+  dragon: 5,
+  dragonRespawn: 5,
+  elderAfterSoul: 6,
+  grubs: 6,
+  /** Grubs leave the pit for the Herald */
+  grubsGone: 15,
+  herald: 15,
+  /** the Herald leaves when Baron spawns */
+  heraldGone: 25,
+  atakhan: 20,
+  baron: 25,
+  baronRespawn: 6,
+} as const;
+
+/**
+ * The objectives up on the map at `minute`, after the first `shown` sim events have played: spawned by the
+ * game's timers and not taken yet. Drakes respawn 5 minutes after a take until a team has four (its Soul);
+ * then the Elder Dragon comes 6 minutes later and every 6 minutes after each Elder (the sim's Dragon events
+ * after a Soul are Elders). Void Grubs stay until their last take or 15:00, the Herald until taken or Baron
+ * spawns at 25:00, Atakhan until taken, Baron respawns 6 minutes after a take. An objective the sim takes a
+ * little before its usual spawn shows from the minute it's taken.
+ */
+export function liveObjectives(events: SimEvent[], shown: number, minute: number): LiveObjective[] {
+  const done = events.slice(0, shown);
+  const takes = (kind: SimEvent["kind"]) => done.filter((e) => e.kind === kind);
+  const up: LiveObjective[] = [];
+
+  // Drakes and the Elder.
+  const drakes = { blue: 0, red: 0 };
+  let nextDrake: number = SPAWN.dragon;
+  let soulAt: number | undefined;
+  let nextElder = Infinity;
+  for (const e of takes("dragon")) {
+    if (soulAt === undefined) {
+      if (++drakes[e.side] === 4) {
+        soulAt = e.minute;
+        nextElder = e.minute + SPAWN.elderAfterSoul;
+      }
+      nextDrake = e.minute + SPAWN.dragonRespawn;
+    } else nextElder = e.minute + SPAWN.elderAfterSoul;
+  }
+  const upcoming = (kind: SimEvent["kind"]) => events.slice(shown).find((e) => e.kind === kind);
+  const nextTake = upcoming("dragon");
+  if (soulAt === undefined) {
+    if (minute >= Math.min(nextDrake, nextTake?.minute ?? Infinity)) up.push("dragon");
+  } else if (minute >= Math.min(nextElder, nextTake?.minute ?? Infinity)) up.push("elder");
+
+  // Void Grubs: from 6:00 until their last take, or until the Herald replaces them.
+  const grubsLeft = takes("grubs").length === 0 || !!upcoming("grubs");
+  const firstGrubs = upcoming("grubs")?.minute ?? Infinity;
+  if (grubsLeft && minute < SPAWN.grubsGone && minute >= Math.min(SPAWN.grubs, firstGrubs)) up.push("grubs");
+
+  // The Herald, Atakhan: once each, until taken.
+  const once = (kind: SimEvent["kind"], spawn: number, gone = Infinity) =>
+    takes(kind).length === 0 && minute < gone && minute >= Math.min(spawn, upcoming(kind)?.minute ?? Infinity);
+  if (once("herald", SPAWN.herald, SPAWN.heraldGone)) up.push("herald");
+  if (once("atakhan", SPAWN.atakhan)) up.push("atakhan");
+
+  // Baron: 25:00, then 6 minutes after each take.
+  const lastBaron = takes("baron").at(-1);
+  const nextBaron = lastBaron ? lastBaron.minute + SPAWN.baronRespawn : SPAWN.baron;
+  if (minute >= Math.min(nextBaron, upcoming("baron")?.minute ?? Infinity)) up.push("baron");
+  return up;
+}

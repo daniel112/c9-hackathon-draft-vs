@@ -35,6 +35,8 @@ const OBJECTIVE_PLAY: Record<Exclude<TempoObjective, "tower">, { kind: SimEventK
   atakhan: { kind: "atakhan", name: "Atakhan", gold: 0.8 },
   baron: { kind: "baron", name: "Baron Nashor", gold: 1.5 },
 };
+/** Minutes after a Dragon Soul (and after each Elder) before the Elder Dragon spawns. */
+export const ELDER_AFTER_SOUL = 6;
 /** Gold (thousands) per kill. */
 const KILL_GOLD = 0.3;
 /** Minutes with fewer real games than this borrow the rate of the last minute that had enough. */
@@ -96,6 +98,24 @@ export function simulateGame(idx: StatsIndex, d: DraftState, blueWinChance: numb
     goldLead += s === "blue" ? gold : -gold;
     events.push({ minute, side: s, kind, killer: champIdOf(s), text: `${idx.name(champIdOf(s))} secures ${name}` });
   };
+  // Drakes stop once a team has four (its Dragon Soul); the Elder Dragon only comes 6 minutes after that and
+  // 6 minutes after the last Elder, as in a real game. Takes drawn outside those rules don't happen.
+  const drakes: Record<Side, number> = { blue: 0, red: 0 };
+  let soulAt: number | undefined;
+  let lastElder = -Infinity;
+  const drake = (minute: number, first: boolean) => {
+    if (soulAt !== undefined) return;
+    const o = OBJECTIVE_PLAY.dragon;
+    objective(minute, o.kind, first && o.first ? o.first : o.name, o.gold);
+    const side = events.at(-1)!.side;
+    if (++drakes[side] === 4) soulAt = minute;
+  };
+  const elder = (minute: number) => {
+    if (soulAt === undefined || minute < soulAt + ELDER_AFTER_SOUL || minute < lastElder + ELDER_AFTER_SOUL) return;
+    const o = OBJECTIVE_PLAY.elder;
+    objective(minute, o.kind, o.name, o.gold);
+    lastElder = minute;
+  };
   /** The side winning the exchange takes the next tower in a lane that still has one. */
   const tower = (minute: number, label?: string) => {
     const s = roll();
@@ -144,6 +164,8 @@ export function simulateGame(idx: StatsIndex, d: DraftState, blueWinChance: numb
         prev = minute;
         const first = n === 0;
         if (kind === "tower") at(minute, (m) => tower(m, first ? "takes the first Tower" : undefined));
+        else if (kind === "dragon") at(minute, (m) => drake(m, first));
+        else if (kind === "elder") at(minute, (m) => elder(m));
         else {
           const o = OBJECTIVE_PLAY[kind];
           at(minute, (m) => objective(m, o.kind, first && o.first ? o.first : o.name, o.gold));

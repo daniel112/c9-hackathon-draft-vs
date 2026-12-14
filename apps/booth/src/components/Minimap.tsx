@@ -1,6 +1,9 @@
 import { useMemo, useState } from "react";
 import { Bug, Castle, Crown, Eye, Flame, Home, Shield, Skull, Swords, type LucideIcon } from "lucide-react";
 import {
+  LIVE_OBJECTIVE_PIT,
+  liveObjectives,
+  type LiveObjective,
   minimapFrame,
   toMinimap,
   type DraftState,
@@ -52,6 +55,7 @@ export function Minimap(props: {
     { blue: 0, red: 0 },
   );
   const PlayIcon = frame.play ? PLAY_ICON[frame.play.kind] : undefined;
+  const live = useMemo(() => liveObjectives(events, shown, frame.minute), [events, shown, frame.minute]);
 
   return (
     <div className="relative aspect-square w-full overflow-hidden border bg-[#0b1a1f] select-none">
@@ -71,6 +75,22 @@ export function Minimap(props: {
       {pos.structures.map((s) => (
         <StructureMark key={s.id} s={s} destroyed={frame.destroyed.has(s.id)} style={at(s)} />
       ))}
+
+      {/* objectives up on the map (spawned, not taken yet) */}
+      {live.map((o) => {
+        const p = pos.objectives[LIVE_OBJECTIVE_PIT[o]];
+        return p ? (
+          <img
+            key={o}
+            src={`/icons/objective-${OBJECTIVE_ICON[o]}.png`}
+            alt={OBJECTIVE_NAME[o]}
+            title={OBJECTIVE_NAME[o]}
+            draggable={false}
+            className="pointer-events-none absolute z-[6] w-[6%] -translate-x-1/2 -translate-y-1/2 drop-shadow-[0_0_4px_rgba(0,0,0,0.9)] animate-in fade-in zoom-in-75 duration-300"
+            style={at(p)}
+          />
+        ) : null;
+      })}
 
       {/* the current play */}
       {frame.play && PlayIcon && (
@@ -133,6 +153,24 @@ export function Minimap(props: {
     </div>
   );
 }
+
+/** Riot's minimap icons (`npm run icons` saves them as /icons/objective-{name}.png, the same ones fogline uses). */
+const OBJECTIVE_ICON: Record<LiveObjective, string> = {
+  dragon: "dragon",
+  elder: "dragon-elder",
+  grubs: "grub",
+  herald: "riftherald",
+  atakhan: "atakhan-v",
+  baron: "baron",
+};
+const OBJECTIVE_NAME: Record<LiveObjective, string> = {
+  dragon: "Drake",
+  elder: "Elder Dragon",
+  grubs: "Void Grubs",
+  herald: "Rift Herald",
+  atakhan: "Atakhan",
+  baron: "Baron Nashor",
+};
 
 function StructureMark(props: { s: MapStructure; destroyed: boolean; style: { left: string; top: string } }) {
   const { s, destroyed } = props;

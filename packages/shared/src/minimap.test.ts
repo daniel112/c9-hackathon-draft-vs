@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DRAFT_ORDER, LANES, minimapFrame, newDraft, rolePosition, toMinimap, type PositionsFile, type SimEvent } from "./index";
+import { DRAFT_ORDER, LANES, liveObjectives, minimapFrame, newDraft, rolePosition, toMinimap, type PositionsFile, type SimEvent } from "./index";
 
 // Made-up map data in Riot units (not GRID).
 const pos: PositionsFile = {
@@ -59,5 +59,42 @@ describe("minimap", () => {
     expect([...f.destroyed]).toEqual(["red-turret-top-1"]);
     expect(f.play).toMatchObject({ kind: "dragon", x: 10000, y: 4600 });
     expect(f.champions.find((c) => c.side === "red" && c.lane === "jungle")!.active).toBe(true);
+  });
+});
+
+describe("live objectives", () => {
+  const ev = (minute: number, kind: SimEvent["kind"], side: "blue" | "red" = "blue"): SimEvent => ({ minute, kind, side, text: "" });
+  const events: SimEvent[] = [
+    ev(7, "grubs"),
+    ev(8, "dragon"),
+    ev(16, "herald"),
+    ev(14, "dragon"),
+    ev(19, "dragon"),
+    ev(24, "dragon"), // blue's fourth: Soul
+    ev(27, "baron"),
+    ev(31, "dragon", "red"), // after the Soul: an Elder
+  ].sort((a, b) => a.minute - b.minute);
+  const at = (minute: number) => liveObjectives(events, events.filter((e) => e.minute <= minute).length, minute);
+
+  it("spawns objectives on their timers and removes them when taken", () => {
+    expect(at(4)).toEqual([]);
+    expect(at(5)).toEqual(["dragon"]);
+    expect(at(6)).toEqual(["dragon", "grubs"]);
+    expect(at(7)).toEqual(["dragon"]); // grubs taken
+    expect(at(8)).toEqual([]); // drake taken
+    expect(at(13)).toContain("dragon"); // respawned 5 minutes later
+    expect(at(15)).toEqual(["herald"]); // drake taken at 14, Herald up
+    expect(at(20)).toEqual(["atakhan"]); // Herald taken at 16, drake at 19, Atakhan never taken
+    expect(at(25)).toEqual(["atakhan", "baron"]); // Soul at 24: no more drakes; Baron up
+    expect(at(29)).toEqual(["atakhan"]); // Baron taken at 27, back at 33
+    expect(at(30)).toEqual(["elder", "atakhan"]); // Elder 6 minutes after the Soul
+    expect(at(31)).toEqual(["atakhan"]); // Elder taken
+    expect(at(33)).toEqual(["atakhan", "baron"]);
+  });
+
+  it("shows an objective taken before its usual spawn from the minute it's taken", () => {
+    const early = [ev(14, "herald")];
+    expect(liveObjectives(early, 0, 14)).toContain("herald");
+    expect(liveObjectives(early, 1, 14)).not.toContain("herald");
   });
 });
