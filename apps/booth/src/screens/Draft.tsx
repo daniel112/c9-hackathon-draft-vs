@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeftRight, Ban, Check, Search, Star, X } from "lucide-react";
+import { ArrowDown, ArrowLeftRight, ArrowUp, Ban, Check, Search, Star, X } from "lucide-react";
 import {
   DEFAULT_WEIGHTS as W,
   LANES,
@@ -10,6 +10,7 @@ import {
   createRng,
   currentStep,
   filterPool,
+  championBanner,
   isDraftDone,
   newDraft,
   pickChampion,
@@ -27,6 +28,7 @@ import {
   type ScoreBreakdown,
   type ScoutRow,
   type TradeMove,
+  type Banner,
 } from "@draft-vs/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -41,8 +43,11 @@ import { TeamLogo } from "../components/TeamLogo";
 import { MatchupIntro } from "../components/MatchupIntro";
 import type { Session } from "../App";
 
-const TURN_SECONDS = 30;
-/** At or below this many seconds the clock turns red and beats. */
+/** Real pro draft time per ban or pick (Hard and vs Friend). */
+const REAL_TURN_SECONDS = 30;
+/** Normal: a little longer than the real clock. */
+const NORMAL_TURN_SECONDS = 45;
+/** At or below this many seconds the timer turns red and the countdown appears. */
 const LOW_TIME = 10;
 /** At or below this, the screen edges glow and the clock and slot say what will be locked in. */
 const CRITICAL_TIME = 5;
@@ -62,13 +67,15 @@ interface Assist {
   scoutPanels: boolean;
   /** counter-pick info: matchup arrows on cards, "Answers to their picks", "Struggles against", ban targets */
   counters: boolean;
+  /** seconds per ban or pick; null = no clock on human turns (no countdown, never auto-locks) */
+  turnSeconds: number | null;
 }
 export const ASSIST: Record<Session["mode"], Assist> = {
-  easy: { scoutingPeriod: true, suggestions: true, liveScore: true, scoutPanels: true, counters: true },
-  normal: { scoutingPeriod: true, suggestions: false, liveScore: true, scoutPanels: true, counters: true },
+  easy: { scoutingPeriod: true, suggestions: true, liveScore: true, scoutPanels: true, counters: true, turnSeconds: null },
+  normal: { scoutingPeriod: true, suggestions: false, liveScore: true, scoutPanels: true, counters: true, turnSeconds: NORMAL_TURN_SECONDS },
   // Hard still gets the pre-draft report, so you know who you're facing; nothing after that.
-  hard: { scoutingPeriod: true, suggestions: false, liveScore: false, scoutPanels: false, counters: true },
-  local: { scoutingPeriod: false, suggestions: true, liveScore: true, scoutPanels: true, counters: true },
+  hard: { scoutingPeriod: true, suggestions: false, liveScore: false, scoutPanels: false, counters: false, turnSeconds: REAL_TURN_SECONDS },
+  local: { scoutingPeriod: false, suggestions: true, liveScore: true, scoutPanels: true, counters: true, turnSeconds: REAL_TURN_SECONDS },
 };
 /** vs Friend with draft helpers off: synergy picks and the live score only. */
 const LOCAL_NO_HELPERS: Assist = { ...ASSIST.local, suggestions: false, counters: false };
@@ -103,7 +110,13 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
     setPosition("all");
     setTeamPool(false);
   };
-  const [timeLeft, setTimeLeft] = useState(TURN_SECONDS);
+  const assist = session.mode === "local" && session.helpers === false ? LOCAL_NO_HELPERS : ASSIST[session.mode];
+  /** Seconds per turn; null on Easy (untimed: no countdown, no auto lock-in). */
+  const turnSeconds = assist.turnSeconds;
+  const timed = turnSeconds !== null;
+  /** The clock a turn starts on. Untimed games keep the real clock only to pace the AI. */
+  const clock = turnSeconds ?? REAL_TURN_SECONDS;
+  const [timeLeft, setTimeLeft] = useState(clock);
   /** Champion the current human has clicked (hovered) but not locked in yet. */
   const [hovered, setHovered] = useState<ChampId>();
   /** What the AI is hovering on its turn (shown in its ban or pick slot like a human hover). */
@@ -112,7 +125,6 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
   const [quitArmed, setQuitArmed] = useState(false);
 
   const [trade, setTrade] = useState<Trade>();
-  const assist = session.mode === "local" && session.helpers === false ? LOCAL_NO_HELPERS : ASSIST[session.mode];
   /**
    * Pro draft against the AI (every help level): a scouting period before the draft, with no clock,
    * so players can read both teams' reports. START DRAFT (or Enter) ends it.
@@ -124,7 +136,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
   const paused = intro || scouting;
   const startDraft = () => {
     setScouting(false);
-    setTimeLeft(TURN_SECONDS);
+    setTimeLeft(clock);
   };
 
   const step = currentStep(draft);
@@ -150,7 +162,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
     setHovered(undefined);
     setAiHover(undefined);
     clearFilters();
-    setTimeLeft(TURN_SECONDS);
+    setTimeLeft(clock);
     if (isDraftDone(next)) {
       const sc = scoreDraft(idx, next);
       setTrade({
@@ -177,7 +189,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
         : planAiTurn(idx, draft, {
             strength: "hard",
             pace: session.mode,
-            turnSeconds: TURN_SECONDS,
+            turnSeconds: clock,
             rng: createRng((session.seed ^ Math.imul(draft.step + 1, 0x9e3779b1)) >>> 0),
           }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -192,9 +204,9 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
   }, [aiPlan]);
 
   // Turn clock (both sides). On a human timeout, lock in the hovered champion, or a sensible random
-  // one if none. The AI always locks in before its clock runs out.
+  // one if none. The AI always locks in before its clock runs out. Untimed (Easy): no clock at all.
   useEffect(() => {
-    if (paused || !step) return;
+    if (paused || !step || !timed) return;
     if (timeLeft <= 0) {
       if (!isAiTurn) act(lockable ?? aiMove(idx, draft, "easy", rng).champ);
       return;
@@ -279,6 +291,14 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
    * when banning, the opposing team's, so you can see what they play.
    */
   const viewTeam = session.teamIds?.[banning ? enemyOf(actingSide) : actingSide];
+  /**
+   * On the AI's turn the player can still click champions to read their numbers (a peek: no Lock in).
+   * The banner shows the peek, from the player's side as if picking; otherwise the hover being previewed.
+   */
+  const peek = isAiTurn && !paused && hovered && !draft.taken.includes(hovered) ? hovered : undefined;
+  const bannerChamp = peek ?? shownHover;
+  /** The banner's point of view: the drafting side on a pick, the other side on a ban (what they'd do with it). */
+  const bannerView: Side = peek ? actingSide : step?.type === "ban" ? enemyOf(step.side) : (step?.side ?? actingSide);
   const visible = filterPool(idx, draft, { query, position, team: teamPool ? viewTeam : undefined });
 
   const phaseLabel = scouting
@@ -298,8 +318,8 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
   const aiSideTeam = aiSide ? session.teamIds?.[aiSide] : undefined;
   const myTeam = session.teamIds?.[session.playerSide];
 
-  const low = timeLeft <= LOW_TIME && timeLeft > 0;
-  const urgent = humanTurn && timeLeft <= CRITICAL_TIME && timeLeft > 0;
+  const low = timed && timeLeft <= LOW_TIME && timeLeft > 0;
+  const urgent = timed && humanTurn && timeLeft <= CRITICAL_TIME && timeLeft > 0;
   /** Said by the clock and the slot being filled in the last seconds of a human turn. */
   const autoLock = !urgent || !step
     ? undefined
@@ -350,7 +370,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
           seed={session.seed}
           onDone={() => {
             setIntro(false);
-            setTimeLeft(TURN_SECONDS);
+            setTimeLeft(clock);
           }}
         />
       )}
@@ -377,7 +397,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
 
         {scouting ? (
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <ScoutingReport idx={idx} draft={draft} teamIds={session.teamIds!} names={session.nicknames} viewer={actingSide} onStart={startDraft} />
+            <ScoutingReport idx={idx} draft={draft} teamIds={session.teamIds!} names={session.nicknames} viewer={actingSide} turnSeconds={turnSeconds} onStart={startDraft} />
           </div>
         ) : trade ? (
           <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto">
@@ -403,7 +423,20 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
         ) : (
           step && (
             <>
-              {/* Room for the champion stats banner and the stat panels. */}
+              <StatsBanner
+                banner={
+                  bannerChamp
+                    ? championBanner(idx, draft, bannerChamp, {
+                        view: bannerView,
+                        whose: bannerView === actingSide ? "your" : "their",
+                        team: session.source === "pro" ? session.teamIds?.[bannerView] : undefined,
+                        counters: assist.counters,
+                      })
+                    : undefined
+                }
+                prompt={humanTurn ? `Click a champion to see its numbers before you ${step.type}.` : "The AI is choosing… Click any champion to see its numbers."}
+              />
+              {/* Room for the stat panels (#14). */}
               <div className="min-h-0 flex-1" aria-hidden />
 
               {/* One bar right above the grid: search, the clock, filters. Everything you act on is here. */}
@@ -417,14 +450,14 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                       aria-label="Search champion"
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
-                      disabled={!humanTurn}
+                      disabled={paused}
                     />
                   </div>
                   {viewTeam && (
                     <button
                       type="button"
                       aria-pressed={teamPool}
-                      disabled={!humanTurn}
+                      disabled={paused}
                       onClick={() => setTeamPool(!teamPool)}
                       className={cn(FILTER, "shrink-0 gap-2 px-3 whitespace-nowrap", teamPool && FILTER_ON)}
                     >
@@ -436,7 +469,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                 <Clock
                   who={turnWho}
                   label={step.type}
-                  seconds={timeLeft}
+                  seconds={timed ? timeLeft : undefined}
                   low={low}
                   warning={autoLock}
                   note={humanTurn ? (hovered ? "Enter to lock in" : `Click a champion to ${step.type}`) : "Thinking…"}
@@ -445,7 +478,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                   type="single"
                   value={position}
                   onValueChange={(v) => v && setPosition(v as Lane | "all")}
-                  disabled={!humanTurn}
+                  disabled={paused}
                   aria-label="Filter by position"
                   spacing={1}
                   className="justify-self-end"
@@ -467,8 +500,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                   The height is always a whole number of rows and scrolling snaps to rows, so half a row never shows. */}
               <div
                 className={cn(
-                  "grid h-76 shrink-0 snap-y snap-mandatory grid-cols-[repeat(auto-fill,minmax(96px,1fr))] content-start gap-2 overflow-y-auto pr-2 transition-opacity [@media(min-height:960px)]:h-102",
-                  !humanTurn && "opacity-40",
+                  "grid h-76 shrink-0 snap-y snap-mandatory grid-cols-[repeat(auto-fill,minmax(96px,1fr))] content-start gap-2 overflow-y-auto pr-2 [@media(min-height:960px)]:h-102",
                 )}
               >
                 {visible.length === 0 && (
@@ -484,9 +516,9 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                     <button
                       type="button"
                       data-champ={c}
-                      disabled={taken || !humanTurn}
+                      // Clickable on the AI's turn too, to read a champion's numbers; only the Lock in button locks in.
+                      disabled={taken || paused}
                       onClick={() => setHovered(c)}
-                      onDoubleClick={() => act(c)}
                       aria-pressed={hovered === c}
                       className={cn(
                         "grid size-full content-start justify-items-center gap-1 border border-transparent p-1 outline-none",
@@ -500,7 +532,8 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                     </button>
                     {hovered === c && humanTurn && !taken && (
                       // Lock in sits on the champion you clicked (a sibling, since the cell itself is a button).
-                      <Button size="action" onClick={lockIn} className="absolute inset-x-0 bottom-0 h-7 gap-1 px-1 text-base">
+                      // The second click of a double-click on the cell lands here (detail 2): it doesn't lock in.
+                      <Button size="action" onClick={(e) => e.detail < 2 && lockIn()} className="absolute inset-x-0 bottom-0 h-7 gap-1 px-1 text-base">
                         Lock in {step.type}
                       </Button>
                     )}
@@ -520,14 +553,72 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
 
 // ---------- layout pieces ----------
 
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+const TONE_TEXT = { good: "text-good", bad: "text-bad", even: "" } as const;
+
+/**
+ * The hovered champion: name, usual position, pick and ban rates, and up to four stat tiles.
+ * Fixed height, so the rows below never squeeze it; with nothing hovered it shows a neutral prompt.
+ */
+function StatsBanner(props: { banner?: Banner; prompt: string }) {
+  const b = props.banner;
+  return (
+    <section aria-label="Hovered champion" aria-live="polite" className="relative h-48 shrink-0 overflow-hidden border border-border bg-muted/30">
+      {!b ? (
+        <p className="grid h-full place-items-center px-4 text-center text-lg text-muted-foreground">{props.prompt}</p>
+      ) : (
+        <>
+          <ChampionSplash key={b.champ} id={b.champ} name="" className="opacity-60" />
+          <div aria-hidden className="absolute inset-0 bg-linear-to-r from-black via-black/75 to-black/40" />
+          <div className="relative grid h-full grid-rows-[auto_minmax(0,1fr)] gap-2 p-3">
+            <div className="flex min-w-0 items-baseline gap-4">
+              <span className="max-w-[60%] shrink-0 truncate font-display text-5xl leading-none font-extrabold uppercase italic">{b.name}</span>
+              <span className="truncate text-base text-muted-foreground">
+                {b.usualLane && `Usually ${b.usualLane === "bot" ? "bot lane" : b.usualLane} · `}Picked in {pct(b.pickRate)} · Banned in {pct(b.banRate)}
+              </span>
+              {b.lowData && (
+                <span className="ml-auto shrink-0 self-center border border-white/30 bg-black/60 px-2 text-base text-muted-foreground">
+                  Only {b.games} pro {b.games === 1 ? "game" : "games"}: rough numbers
+                </span>
+              )}
+            </div>
+            <ul className="grid auto-cols-fr grid-flow-col gap-2">
+              {b.tiles.map((t) => (
+                <li key={t.key} className="grid min-w-0 content-center gap-1 border border-white/20 bg-black/70 px-3">
+                  <span className={cn("flex items-center gap-1 font-display text-4xl leading-none font-bold tabular-nums", t.tone && TONE_TEXT[t.tone])}>
+                    {t.value === undefined ? (
+                      <span className="text-muted-foreground" aria-label="no data">
+                        –
+                      </span>
+                    ) : (
+                      <>
+                        {/* The arrow says good or bad without the colour. */}
+                        {t.tone === "good" && <ArrowUp aria-label="good" className="size-6 shrink-0" />}
+                        {t.tone === "bad" && <ArrowDown aria-label="bad" className="size-6 shrink-0" />}
+                        {t.value}
+                      </>
+                    )}
+                  </span>
+                  <span className="line-clamp-2 text-base leading-tight text-muted-foreground" title={t.label}>{t.label}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 /** Filter controls in the action bar: one look, white when on. */
 const FILTER =
   "inline-flex h-11 items-center justify-center rounded-none border border-input bg-transparent text-base font-semibold text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:border-selection focus-visible:ring-3 focus-visible:ring-selection/40 disabled:pointer-events-none disabled:opacity-50";
 const FILTER_ON = "border-selection bg-selection/15 text-foreground";
 
 /** The clock with whose turn it is, and a line under it for what to do next or what a timeout will lock in. */
-function Clock(props: { who?: string; label: string; seconds: number; low: boolean; note: string; warning?: string }) {
-  const s = Math.max(0, props.seconds);
+function Clock(props: { who?: string; label: string; seconds?: number; low: boolean; note: string; warning?: string }) {
+  /** undefined = untimed turn (Easy): "No clock" instead of a countdown */
+  const s = props.seconds === undefined ? undefined : Math.max(0, props.seconds);
   return (
     <div className="grid justify-items-center gap-1">
       <div className="flex items-baseline gap-3 font-display font-bold uppercase">
@@ -540,9 +631,9 @@ function Clock(props: { who?: string; label: string; seconds: number; low: boole
           // Re-keyed each second when time is low, so it beats with the countdown.
           key={props.low ? s : "steady"}
           role="timer"
-          className={cn("text-5xl leading-none tabular-nums", props.low && "animate-countdown-pop text-bad motion-reduce:animate-none")}
+          className={cn("text-5xl leading-none tabular-nums", s === undefined && "text-3xl text-muted-foreground", props.low && "animate-countdown-pop text-bad motion-reduce:animate-none")}
         >
-          {Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}
+          {s === undefined ? "No clock" : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`}
         </span>
       </div>
       <span className={cn("text-base leading-none", props.warning ? "font-semibold text-bad" : "text-muted-foreground")}>{props.warning ?? props.note}</span>
@@ -952,6 +1043,8 @@ function ScoutingReport(props: {
   teamIds: Partial<Record<Side, string>>;
   names: Record<Side, string>;
   viewer: Side;
+  /** seconds per turn once the draft starts; null = untimed (Easy) */
+  turnSeconds: number | null;
   onStart: () => void;
 }) {
   const { idx, draft } = props;
@@ -996,7 +1089,9 @@ function ScoutingReport(props: {
         <CardTitle className="flex items-center gap-2 text-2xl">
           <Search className="size-5 text-primary" /> Scouting report
         </CardTitle>
-        <p className="text-sm text-muted-foreground">Take your time: the clock starts when you press START DRAFT.</p>
+        <p className="text-sm text-muted-foreground">{props.turnSeconds === null
+            ? "Take your time: there's no clock on Easy. Press START DRAFT when you're ready."
+            : `Take your time: the ${props.turnSeconds}-second clock starts when you press START DRAFT.`}</p>
       </CardHeader>
       <CardContent className="grid gap-4 px-5">
         <div className="grid gap-3 md:grid-cols-2">

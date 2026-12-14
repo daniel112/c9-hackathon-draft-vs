@@ -9,17 +9,17 @@ Two columns. The left one has the **DRAFT/VS** wordmark, the name field, four ti
 Team, side and data source keep their defaults and sit in one compact row under PLAY ("Cloud9 Kia · Random side · Pro draft"); **Change** opens it in place.
 
 1. **Name** (two names in vs Friend).
-2. **Opponent (four tiles, one choice):** AI Easy ("Full help"), Normal ("Some help", the default) or Hard ("No help"), or Friend ("Two players") on the same screen. Friend adds a second name field beside the first. **The AI always drafts at full strength** (it counters you, bans your best options and makes its best lane trades); difficulty only sets how much help you get:
+2. **Opponent (four tiles, one choice):** AI Easy ("Full help · No clock"), Normal ("Some help · 45 s turns", the default) or Hard ("No help · 30 s turns"), or Friend ("Two players · 30 s turns") on the same screen. Friend adds a second name field beside the first. **The AI always drafts at full strength** (it counters you, bans your best options and makes its best lane trades); difficulty only sets your clock and how much help you get:
 
-   | | Scouting report before the draft (Pro) | Scouting panels | Suggested bans | Live draft score |
-   |---|---|---|---|---|
-   | **Easy** ("Full help") | yes | yes | yes | yes |
-   | **Normal** ("Some help") | yes | yes | no | yes |
-   | **Hard** ("No help") | yes | no | no | no: shown as "? vs ?", revealed on the result screen |
-   | **Friend**, helpers on (default) | no | yes | yes | yes |
-   | **Friend**, helpers off | no | partners only | no | yes |
+   | | Pick/ban clock | Scouting report before the draft (Pro) | Scouting panels (synergy, counters) | Counter-pick hints on cards | Suggested bans | Live draft score |
+   |---|---|---|---|---|---|---|
+   | **Easy** ("Full help") | none: take as long as you like | yes | yes | yes | yes | yes |
+   | **Normal** ("Some help") | 45 s | yes | yes | yes | no | yes |
+   | **Hard** ("No help") | 30 s (real draft time) | yes | no | no | no | no: shown as "? vs ?", revealed on the result screen |
+   | **Friend**, helpers on (default) | 30 s | no | yes | yes | yes | yes |
+   | **Friend**, helpers off | 30 s | no | partners only | no | no | yes |
 
-   Champion cards (win rate, pick rate, matchup hints, team records) look the same on every level, except vs Friend with helpers off.
+   Champion cards otherwise (win rate, pick rate, team records) look the same on every level. The trading phase is 60 seconds on every level.
 
    **Draft helpers (vs Friend only).** An on/off switch under the tiles, on by default and remembered for the next game. Off hides the ban suggestions (Suggested bans, "Their comfort picks · ban these", Most banned) and the counter-pick info (▲/▼ matchup hints on cards, Answers to their picks, Struggles against, Strongest now). Best partners (synergy with your picks), "Your comfort picks · protect" and the live score stay.
 3. **Data source** (in the compact row):
@@ -41,21 +41,30 @@ The patch is picked at random from patches with at least 30 games in the chosen 
 
 **Matchup intro (Pro draft vs AI: Easy, Normal, Hard).** After PLAY, a full-screen cinematic: your team on one side (logo, name, side, record in the data, your name), a big VS, and a roulette of pro teams on the other side that spins, slows down and lands on your random opponent, then shows its side and record. It continues to the draft by itself about two seconds after the reveal (about 6 seconds in all); click, Enter, Space or Skip to go straight on. The draft clock and the AI wait until it's over. vs Friend and solo queue drafts skip it.
 
-**Scouting period (every AI level, Pro draft only).** Before the first ban, the middle of the screen shows a scouting report with no clock: each team's comfort picks (yours "you're best with these", theirs "ban these") and the champions each team struggles against (yours "watch out for these", theirs "pick these"), plus three tips. Nothing happens until you press **START DRAFT** (or Enter); then the first turn's clock starts. vs Friend and solo queue drafts start straight away.
+**Scouting period (every AI level, Pro draft only).** Before the first ban, the middle of the screen shows a scouting report with no clock: each team's comfort picks (yours "you're best with these", theirs "ban these") and the champions each team struggles against (yours "watch out for these", theirs "pick these"), plus three tips. Nothing happens until you press **START DRAFT** (or Enter); then the first turn's clock starts (Easy has no clock, and the report says so). vs Friend and solo queue drafts start straight away.
 
-Pro draft order, 20 steps, 30 seconds per human turn.
+Pro draft order, 20 steps. Each human turn has **45 seconds on Normal** and **30 seconds on Hard and vs Friend** (real draft time). **Easy has no clock**: no timer bar draining, no countdown or red warnings, and nothing is ever locked in for you; lock in with the button or Enter when you're ready.
 
-**The AI drafts at human speed.** Each AI ban or pick takes between **4 seconds** and **1 second before its clock runs out**, like a real drafter, and its clock drains the same way yours does. Difficulty sets the pace: on **Easy** most AI turns take the longer side (around 20+ seconds, time to watch and think), on **Normal** around 10–15 seconds, and on **Hard** it's mostly quick (often under 10 seconds). It hovers a champion first (shown in its ban slot or pick banner, like your hovers), sometimes switches to one or two other likely champions, and then locks in. The champion it locks in doesn't depend on the pace: it always drafts at full strength. Timings come from the game's seed, so a replay plays out the same.
+**The AI drafts at human speed.** Each AI ban or pick takes between **4 seconds** and **1 second before its clock runs out**, like a real drafter, and its clock drains the same way yours does (on Easy there's no clock; the AI still takes its time as if on a 30-second one). Difficulty sets the pace: on **Easy** most AI turns take the longer side (around 20+ seconds, time to watch and think), on **Normal** around 15–20 seconds (of its 45), and on **Hard** it's mostly quick (often under 10 seconds). It hovers a champion first (shown in its ban slot or pick banner, like your hovers), sometimes switches to one or two other likely champions, and then locks in. The champion it locks in doesn't depend on the pace: it always drafts at full strength. Timings come from the game's seed, so a replay plays out the same.
 
-**Layout (champ select shape).** Each team has a column on its own edge: blue on the left, red on the right. A column shows a bar in the side colour, the team's logo and name, the side and who drafts it ("Blue side · You", "Red side · AI", or the player's name vs Friend), five ban slots, then five large pick slots with splash art and the champion's name. The slot being filled has a white frame, says "Banning" or "Picking" and previews the hovered champion, on the AI's turns too. The centre shows the current phase and a Quit button (it asks for a second click), then one bar with the search box, the team pool filter, the clock and the position filter, and under it the champion grid: an icon and a name per champion. The grid shows three whole rows on a small laptop and four on a 1080p screen, and scrolls one whole row at a time. During the AI's turn the grid is dimmed and can't be clicked. White marks what is selected or being filled; blue and red only mark the two teams.
+**Layout (champ select shape).** Each team has a column on its own edge: blue on the left, red on the right. A column shows a bar in the side colour, the team's logo and name, the side and who drafts it ("Blue side · You", "Red side · AI", or the player's name vs Friend), five ban slots, then five large pick slots with splash art and the champion's name. The slot being filled has a white frame, says "Banning" or "Picking" and previews the hovered champion, on the AI's turns too. The centre shows the current phase and a Quit button (it asks for a second click), then one bar with the search box, the team pool filter, the clock and the position filter, and under it the champion grid: an icon and a name per champion. The grid shows three whole rows on a small laptop and four on a 1080p screen, and scrolls one whole row at a time. During the AI's turn you can still search, filter and click champions to read their numbers in the banner (from your team's side); there's no Lock in until it's your turn. White marks what is selected or being filled; blue and red only mark the two teams.
 
-**Low time.** The clock sits in the bar above the grid with whose turn it is ("Your pick", "AI's ban"). At **10 seconds** left it turns red and beats once a second (on any clock, including the trading phase). At **5 seconds** on a human's turn the screen edges glow red, getting stronger each second, and the clock and the pick slot say what happens at 0: "Locks in [champion] in N" or "Random pick in N". With reduced motion turned on, the colours stay and the animation stops.
+**Low time.** The clock sits in the bar above the grid with whose turn it is ("Your pick", "AI's ban"). At **10 seconds** left it turns red and beats once a second (on any clock, including the trading phase). At **5 seconds** on a human's turn the screen edges glow red, getting stronger each second, and the clock and the pick slot say what happens at 0: "Locks in [champion] in N" or "Random pick in N". With reduced motion turned on, the colours stay and the animation stops. None of this happens on Easy, which has no clock: the clock says "No clock" and nothing is ever locked in for you.
+
+**Champion stats banner.** Above the action bar, a banner describes the champion being hovered (yours, or the AI's while it chooses): its name, the position it's usually played in, how often it's picked and banned, and up to four tiles:
+
+- **Pro win rate**: how often teams with it won in all pro games of the current patches (every team, not yours or theirs).
+- **[Team] record** with it, labelled with the team's name (Pro draft only), e.g. "Cloud9 Kia record 7–3".
+- **With [champion]**: its win rate alongside the one of your picks it has played with most.
+- **Into [champion]**: its win rate against the enemy's champion in the lane it would take, once the enemy has one there. Hard and vs Friend with draft helpers off don't show this tile (no counter-pick information).
+
+Good values are green with an up arrow and bad ones red with a down arrow (within 2 points of 50% they're plain). A tile with no games behind it shows a dash and says why. A champion with fewer than 20 pro games in all patches gets an "Only N pro games: rough numbers" note. The lane is the one it would take once your picks are re-fitted around it, the same fit the scoring uses. On a ban turn the banner looks from the other team's side: their record with the champion, their picks, their lane. With nothing hovered it says what to do. The banner replaces the numbers that used to be on every champion card.
 
 **Scouting panels and the live draft score** are not in the new layout yet. They return as stat panels above the champion grid, with the suggested bans. Until then the help levels differ only in the scouting report before the draft and in whether the trading phase shows the draft scores, and the Draft helpers switch has nothing to hide.
 
 On the result screen, point at a row name of the Draft scores table for what that score part means, at a team's number for the picks behind it, and at "Win chance" for how the scores turn into a percentage.
 
-**Hover, then lock in.** Clicking a champion only hovers it: it previews in the pick or ban slot you are filling. A **Lock in pick** (or **Lock in ban**) button appears on the hovered champion in the grid; press it, press Enter, or double-click the champion to lock in. You can hover something else until you lock in. Taken champions are greyed out and can't be hovered. If the clock runs out, the hovered champion is locked in; if nothing is hovered, a sensible random champion is chosen.
+**Hover, then lock in.** Clicking a champion only hovers it: it previews in the pick or ban slot you are filling. A **Lock in pick** (or **Lock in ban**) button appears on the hovered champion in the grid; press it or press Enter to lock in. Double-clicking a champion does not lock it in, so a quick double-click can't lock in the wrong one by accident. You can hover something else until you lock in. Taken champions are greyed out and can't be hovered. If the clock runs out, the hovered champion is locked in; if nothing is hovered, a sensible random champion is chosen.
 
 | Phase | Order |
 |---|---|
