@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import * as React from "react";
 import { Home, Radio, RotateCcw, Trophy } from "lucide-react";
 import {
   LANES,
@@ -39,6 +40,30 @@ const ROWS: { key: keyof ScoreBreakdown; label: string }[] = [
 
 /** Hover/focus target for the score explainers. */
 const TIP_TARGET = "cursor-help px-1 hover:bg-selection/15 focus-visible:bg-selection/15 focus-visible:outline-none";
+
+/**
+ * A score explainer: it opens after the pointer rests about a second (so scanning the table doesn't flash it),
+ * or at once on a click (where the help cursor shows). Moving away, Escape or clicking elsewhere closes it.
+ * Radix closes a tooltip on pointer down and click, so the trigger's handlers stop that and open it instead.
+ */
+function ClickTip(props: { children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Tooltip delayDuration={1000} open={open} onOpenChange={setOpen}>
+      {React.Children.map(props.children, (child) =>
+        React.isValidElement(child) && child.type === TooltipTrigger
+          ? React.cloneElement(child as React.ReactElement<React.ComponentProps<typeof TooltipTrigger>>, {
+              onPointerDown: (e: React.PointerEvent) => e.preventDefault(),
+              onClick: (e: React.MouseEvent) => {
+                e.preventDefault();
+                setOpen(true);
+              },
+            })
+          : child,
+      )}
+    </Tooltip>
+  );
+}
 
 export function Result(props: {
   session: Session;
@@ -194,7 +219,7 @@ export function Result(props: {
                   // Rest the pointer (about a second) on a row name for what it means, or a team's number for that team's picks.
                   const cell = (side: Side) => (
                     <TableCell className={cn("text-right tabular-nums", r.key === "total" && "font-display text-4xl leading-none")}>
-                      <Tooltip delayDuration={1000}>
+                      <ClickTip>
                         <TooltipTrigger asChild>
                           <span tabIndex={0} className={TIP_TARGET}>
                             {fmt(result[side][r.key], r.key)}
@@ -207,13 +232,13 @@ export function Result(props: {
                             <ScorePartTip label={r.label} value={result[side][r.key]} info={explain[side][r.key]} who={session.nicknames[side]} />
                           )}
                         </TooltipContent>
-                      </Tooltip>
+                      </ClickTip>
                     </TableCell>
                   );
                   return (
                     <TableRow key={r.key} className={cn("text-base", r.key === "total" && "text-lg font-bold hover:bg-transparent")}>
                       <TableCell>
-                        <Tooltip delayDuration={1000}>
+                        <ClickTip>
                           <TooltipTrigger asChild>
                             <span tabIndex={0} className={cn(TIP_TARGET, "-mx-1")}>
                               {r.label}
@@ -231,7 +256,7 @@ export function Result(props: {
                               </>
                             )}
                           </TooltipContent>
-                        </Tooltip>
+                        </ClickTip>
                       </TableCell>
                       {cell("blue")}
                       {cell("red")}
@@ -244,7 +269,7 @@ export function Result(props: {
             <div className="grid gap-1.5">
               <div className="flex items-end justify-between font-semibold tabular-nums">
                 <span className="font-display text-4xl leading-none font-bold text-blue-side">{bluePct}%</span>
-                <Tooltip delayDuration={1000}>
+                <ClickTip>
                   <TooltipTrigger asChild>
                     <span tabIndex={0} className={cn(TIP_TARGET, "text-muted-foreground")}>
                       Win chance
@@ -261,7 +286,7 @@ export function Result(props: {
                       uses this chance.
                     </span>
                   </TooltipContent>
-                </Tooltip>
+                </ClickTip>
                 <span className="font-display text-4xl leading-none font-bold text-red-side">{100 - bluePct}%</span>
               </div>
               <div className="h-3 overflow-hidden bg-red-side">
