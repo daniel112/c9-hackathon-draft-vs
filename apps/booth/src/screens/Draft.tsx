@@ -396,10 +396,16 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
 
   /** Team name for a side: its pro team, else the player's nickname. */
   const nameOf = (side: Side) => (session.teamIds?.[side] ? idx.teamName(session.teamIds[side]!) : session.nicknames[side]);
-  const whoOf = (side: Side) =>
-    session.mode !== "local" ? (side === session.playerSide ? "You" : "AI") : session.teamIds?.[side] ? session.nicknames[side] : undefined;
+  /**
+   * Who drafts each team, said big on its plate so a first-timer sees at once which side and colour is
+   * theirs: "You" (filled) and "AI" (outlined) vs the AI; each player's name (filled) vs Friend.
+   */
+  const badgeOf = (side: Side): { text: string; mine: boolean } =>
+    session.mode === "local" ? { text: session.nicknames[side], mine: true } : side === session.playerSide ? { text: "You", mine: true } : { text: "AI", mine: false };
+  /** Whose bans a row is, for its label: "Your", "AI", or "Dana's" vs Friend. */
+  const ownerOf = (side: Side) => (session.mode === "local" ? `${session.nicknames[side]}'s` : side === session.playerSide ? "Your" : "AI");
   const plate = (side: Side) => (
-    <TeamPlate side={side} team={session.teamIds?.[side]} name={nameOf(side)} who={whoOf(side)} turn={turnOf(side)} turnLabel={turnLabel} />
+    <TeamPlate side={side} team={session.teamIds?.[side]} name={nameOf(side)} badge={badgeOf(side)} turn={turnOf(side)} turnLabel={turnLabel} />
   );
   const board = (side: Side) => {
     const filling = !paused && step?.side === side ? step : undefined;
@@ -412,6 +418,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
         trading={trade && { tradable: canTrade && humans.includes(side) && !trade.ready[side], selected: trade.selected?.side === side ? trade.selected.lane : undefined }}
         onSlot={(l) => onSlot(side, l)}
         turn={turnOf(side)}
+        owner={ownerOf(side)}
       />
     );
   };
@@ -998,11 +1005,12 @@ function Clock(props: { who?: string; label: string; seconds?: number; low: bool
  * drafts, its top bar thickens and breathes in the turn colour (white for a human, the side colour for
  * the AI) and a chip says whose turn it is; the other plate dims.
  */
-function TeamPlate(props: { side: Side; team?: string; name: string; who?: string; turn?: TurnState; turnLabel?: string }) {
+function TeamPlate(props: { side: Side; team?: string; name: string; badge: { text: string; mine: boolean }; turn?: TurnState; turnLabel?: string }) {
   const { side, turn } = props;
   const red = side === "red";
   const active = turn === "you" || turn === "ai";
   const turnColor = turn === "you" ? "var(--selection)" : red ? "var(--red-side)" : "var(--blue-side)";
+  const dim = turn === "idle" && "opacity-45";
   return (
     <section
       aria-label={`${side} team`}
@@ -1011,22 +1019,33 @@ function TeamPlate(props: { side: Side; team?: string; name: string; who?: strin
       className={cn(
         "relative flex min-w-0 items-center gap-4 border-t-4 px-5 transition-opacity duration-500",
         red ? "flex-row-reverse border-red-side bg-linear-to-l from-red-side/15 text-right" : "border-blue-side bg-linear-to-r from-blue-side/20",
-        turn === "idle" && "opacity-45",
       )}
     >
       {active && <div aria-hidden className="absolute inset-x-0 -top-1 h-2.5 animate-turn-breathe bg-(--turn) motion-reduce:animate-none" />}
-      {props.team && <TeamLogo id={props.team} name={props.name} className="size-12 shrink-0" />}
+      {/* The other team's turn dims the logo, name and side line, never the badge: "You" must always be easy to find. */}
+      {props.team && <TeamLogo id={props.team} name={props.name} className={cn("size-12 shrink-0 transition-opacity duration-500", dim)} />}
       <div className="grid min-w-0 gap-1 py-1.5">
-        <span className="truncate font-display text-3xl leading-none font-bold uppercase">{props.name}</span>
-        <span className={cn("flex items-center gap-1.5 truncate text-sm font-semibold", red && "justify-end", sideText(side))}>
-          {red ? "Red side" : "Blue side"}
-          {active && props.turnLabel ? (
+        <div className={cn("flex min-w-0 items-center gap-3", red && "flex-row-reverse")}>
+          <span className={cn("truncate font-display text-3xl leading-none font-bold uppercase transition-opacity duration-500", dim)}>{props.name}</span>
+          {/* Whose team this is, in the team's colour: filled for a human ("You", or the player's name vs Friend), outlined for the AI. */}
+          <span
+            className={cn(
+              "max-w-40 shrink-0 truncate border-2 px-2 font-display text-xl leading-7 font-extrabold tracking-wider uppercase",
+              red ? "border-red-side" : "border-blue-side",
+              props.badge.mine ? cn("text-background", red ? "bg-red-side" : "bg-blue-side") : sideText(side),
+            )}
+          >
+            {props.badge.text}
+          </span>
+        </div>
+        <span className={cn("flex items-center gap-1.5 truncate text-sm font-semibold transition-opacity duration-500", red && "justify-end", sideText(side), dim)}>
+          {/* Side, colour and pick order in words: blue always picks first in pro draft order. */}
+          {red ? "Red side · picks last" : "Blue side · picks first"}
+          {active && props.turnLabel && (
             // The turn said in words too, so it never relies on the motion or the colour alone.
             <span className={cn("px-1.5 font-display text-sm leading-5 font-bold tracking-wider uppercase", turn === "you" ? "bg-selection text-background" : cn("text-background", red ? "bg-red-side" : "bg-blue-side"))}>
               {props.turnLabel}
             </span>
-          ) : (
-            props.who && ` · ${props.who}`
           )}
         </span>
       </div>
@@ -1050,6 +1069,8 @@ function TeamBoard(props: {
   trading?: { tradable: boolean; selected?: Lane };
   onSlot: (l: Lane) => void;
   turn?: TurnState;
+  /** whose bans, for the row label: "Your", "AI", "Dana's" */
+  owner: string;
 }) {
   const { side, idx, filling } = props;
   const t = props.draft.teams[side];
@@ -1086,7 +1107,7 @@ function TeamBoard(props: {
   return (
     <section aria-label={`${side} draft`} className={cn("grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2 transition-opacity duration-500", props.turn === "idle" && "opacity-60")}>
       <div className={cn("flex items-center gap-1.5", red && "flex-row-reverse")} aria-label={`${side} bans`}>
-        <span className={cn("section-heading w-12", red && "text-right")}>Bans</span>
+        <span className={cn("section-heading mx-1 max-w-40 truncate", sideText(side))}>{props.owner} bans</span>
         {banSlots}
       </div>
       <div className="grid min-h-0 grid-cols-5 gap-1.5">
