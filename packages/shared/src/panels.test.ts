@@ -128,6 +128,13 @@ describe("statPanels", () => {
     expect(statPanels(FRIEND_NO_HELPERS, "pick", true)).toEqual(["score"]);
     expect(statPanels(FRIEND_NO_HELPERS, "ban", false)).toEqual(["score"]);
   });
+  it("keeps the other team's panels fixed vs the AI", () => {
+    expect(statPanels(EASY, "pick", true, true)).toEqual(["goodPicks", "struggles", "comfort", "score"]);
+    expect(statPanels(EASY, "ban", true, true)).toEqual(["bestBans", "struggles", "comfort", "score"]);
+    expect(statPanels(NORMAL, "ban", false, true)).toEqual(["strongest", "mostBanned", "score"]);
+    expect(statPanels(HARD, "pick", true, true)).toEqual([]);
+  });
+
   it("Solo queue: the Solo queue versions of the middle panel", () => {
     expect(statPanels(EASY, "pick", false)).toEqual(["goodPicks", "strongest", "score"]);
     expect(statPanels(NORMAL, "ban", false)).toEqual(["mostBanned", "score"]);
@@ -145,7 +152,7 @@ describe("panelEntries", () => {
   it("ban turn: Best bans say how much each would help the enemy", () => {
     const list = panelEntries(idx, withPicks({}), "blue", "bestBans");
     expect(list.length).toBeGreaterThan(0);
-    for (const e of list) expect(e).toMatchObject({ reason: "Raises their score", value: expect.stringMatching(/^\+\d/) });
+    for (const e of list) expect(e).toMatchObject({ reason: "", value: expect.stringMatching(/^\+\d/) });
   });
   it("ban turn: the enemy team's comfort picks with its record", () => {
     expect(panelEntries(idx, withPicks({}), "blue", "comfort")).toEqual([{ champ: "aatrox", reason: "Their record on it", value: "1–3", tone: "even" }]);

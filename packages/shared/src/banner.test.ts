@@ -38,7 +38,7 @@ const stats: StatsFile = {
   ],
   teamChamps: [
     { team: "t1", champ: "aatrox", games: 10, wins: 7, vsGames: 0, vsWins: 0 },
-    { team: "t2", champ: "aatrox", games: 4, wins: 1, vsGames: 0, vsWins: 0 },
+    { team: "t2", champ: "aatrox", games: 4, wins: 1, vsGames: 7, vsWins: 2 },
   ],
 };
 const idx = new StatsIndex(stats, "15.1");
@@ -81,6 +81,13 @@ describe("championBanner", () => {
   it("team record: the side's own record, absent with no team (Solo queue)", () => {
     expect(tile(championBanner(idx, withPicks({}), "aatrox", pro), "team")).toMatchObject({ value: "7–3", tone: "good" });
     expect(keys(championBanner(idx, withPicks({}), "aatrox", { ...pro, team: undefined }))).toEqual(["winRate", "partner", "lane"]);
+  });
+
+  it("vs the AI: the other team's record against the champion, good when they mostly lost", () => {
+    const b = championBanner(idx, withPicks({}), "aatrox", { ...pro, enemyTeam: "t2" });
+    expect(keys(b)).toEqual(["winRate", "team", "partner", "lane"]);
+    expect(tile(b, "team")).toMatchObject({ value: "2–5", label: "Team Two record vs it", tone: "good" });
+    expect(tile(championBanner(idx, withPicks({}), "gnar", { ...pro, enemyTeam: "t2" }), "team")).toEqual({ key: "team", label: "Team Two · never faced it" });
   });
 
   it("partner: the pick played alongside most often", () => {
