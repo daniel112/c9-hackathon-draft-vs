@@ -109,6 +109,24 @@ describe("simulated game", () => {
     expect(mean(sims.map((g) => (of(g, "baron").length ? 1 : 0)))).toBeCloseTo(0.8, 1);
   });
 
+  it("credits every kill to a champion and picks the MVP and ACE", () => {
+    for (const g of games(0.6, 100)) {
+      const total = (side: string, key: "kills" | "deaths") =>
+        g.players.filter((p) => p.side === side).reduce((a, p) => a + p[key], 0);
+      expect(total("blue", "kills")).toBe(g.kills.blue);
+      expect(total("red", "kills")).toBe(g.kills.red);
+      expect(total("blue", "deaths")).toBe(g.kills.red);
+      const best = (side: string) => Math.max(...g.players.filter((p) => p.side === side).map((p) => p.score));
+      const loser = g.winner === "blue" ? "red" : "blue";
+      const mvp = g.players.find((p) => p.champ === g.mvp)!;
+      const ace = g.players.find((p) => p.champ === g.ace)!;
+      expect(mvp.side).toBe(g.winner);
+      expect(mvp.score).toBe(best(g.winner));
+      expect(ace.side).toBe(loser);
+      expect(ace.score).toBe(best(loser));
+    }
+  });
+
   it("replays the same game from the same seed", () => {
     expect(simulateGame(idx, d, 0.6, 42)).toEqual(simulateGame(idx, d, 0.6, 42));
   });

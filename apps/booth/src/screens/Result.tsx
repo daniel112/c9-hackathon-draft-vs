@@ -187,7 +187,39 @@ export function Result(props: {
               {LANES.map((l) => {
                 const c = draft.teams[side].picks[l];
                 const name = c ? idx.name(c) : l;
-                return <ChampionIcon key={l} id={c} name={name} className="size-12 text-sm" />;
+                // After the game: each champion's K/D/A, and the MVP (best on the winning team) and ACE (best
+                // on the losing team) framed with a label, as in a real game.
+                const line = done ? sim.players.find((p) => p.champ === c) : undefined;
+                const award = done && c ? (c === sim.mvp ? "MVP" : c === sim.ace ? "ACE" : undefined) : undefined;
+                return (
+                  <div key={l} className="grid justify-items-center gap-1">
+                    <div
+                      className={cn(
+                        "relative border-2 border-transparent",
+                        award === "MVP" && "border-selection",
+                        award === "ACE" && "border-muted-foreground",
+                      )}
+                      title={line ? `${name}: ${line.kills}/${line.deaths}/${line.assists}` : name}
+                    >
+                      <ChampionIcon id={c} name={name} className="size-12 rounded-none text-sm" />
+                      {award && (
+                        <span
+                          className={cn(
+                            "absolute inset-x-0 -bottom-0.5 text-center font-display text-sm leading-4 font-extrabold tracking-wider text-black",
+                            award === "MVP" ? "bg-selection" : "bg-muted-foreground",
+                          )}
+                        >
+                          {award}
+                        </span>
+                      )}
+                    </div>
+                    {line && (
+                      <span className="text-sm leading-none text-muted-foreground tabular-nums">
+                        {line.kills}/{line.deaths}/{line.assists}
+                      </span>
+                    )}
+                  </div>
+                );
               })}
             </div>
           </div>

@@ -194,6 +194,23 @@ export interface SimResult {
   durationMin: number;
   events: SimEvent[];
   kills: Record<Side, number>;
+  /** each champion's game (kills, deaths, assists, objectives and towers, and the `performance` score) */
+  players: SimPlayer[];
+  /** best performance on the winning team */
+  mvp?: ChampId;
+  /** best performance on the losing team */
+  ace?: ChampId;
+}
+
+export interface SimPlayer {
+  champ: ChampId;
+  side: Side;
+  lane: Lane;
+  kills: number;
+  deaths: number;
+  assists: number;
+  objectives: number;
+  score: number;
 }
 
 // ---------- positions.json (minimap simulation; GRID only) ----------

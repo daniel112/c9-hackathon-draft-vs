@@ -1,4 +1,4 @@
-import type { ChampId, DraftState, GameTempo, Side, SimEvent, SimEventKind, SimResult, TempoObjective } from "./types";
+import type { ChampId, DraftState, GameTempo, Lane, Side, SimEvent, SimEventKind, SimResult, TempoObjective } from "./types";
 import { LANES } from "./types";
 import type { StatsIndex } from "./stats";
 import { createRng } from "./rng";
@@ -36,6 +36,16 @@ const OBJECTIVE_PLAY: Record<Exclude<TempoObjective, "tower">, { kind: SimEventK
 };
 /** Minutes after a Dragon Soul (and after each Elder) before the Elder Dragon spawns. */
 export const ELDER_AFTER_SOUL = 6;
+/**
+ * Rough share of a pro team's kills by role (carries get the most), for who is credited with each kill.
+ * An approximation, not measured from the GRID data.
+ */
+const KILL_SHARE: Record<Lane, number> = { top: 0.18, jungle: 0.17, mid: 0.24, bot: 0.31, support: 0.1 };
+
+/** How well a champion played in the simulated game: kills ×3 + assists ×1.5 − deaths + objectives and towers. */
+export const performance = (l: { kills: number; deaths: number; assists: number; objectives: number }) =>
+  l.kills * 3 + l.assists * 1.5 - l.deaths + l.objectives;
+
 /** Gold (thousands) per kill. */
 const KILL_GOLD = 0.3;
 /** Minutes with fewer real games than this borrow the rate of the last minute that had enough. */
@@ -66,6 +76,41 @@ export function simulateGame(idx: StatsIndex, d: DraftState, blueWinChance: numb
     return rng.pick(picks.length ? picks : ["?"]);
   };
   const other = (s: Side): Side => (s === "blue" ? "red" : "blue");
+  // Each champion's game: kills, deaths, assists and objectives (towers included) it's credited with.
+  const lines = new Map<ChampId, { side: Side; lane: Lane; kills: number; deaths: number; assists: number; objectives: number }>();
+  for (const side of ["blue", "red"] as const)
+    for (const lane of LANES) {
+      const c = d.teams[side].picks[lane];
+      if (c) lines.set(c, { side, lane, kills: 0, deaths: 0, assists: 0, objectives: 0 });
+    }
+  /** A champion of `side`, weighted toward the roles that get the most kills (`KILL_SHARE`). */
+  const killerOf = (side: Side): ChampId => {
+    const picks = LANES.filter((l) => d.teams[side].picks[l]);
+    if (!picks.length) return "?";
+    let x = rng.next() * picks.reduce((a, l) => a + KILL_SHARE[l], 0);
+    for (const l of picks) if ((x -= KILL_SHARE[l]) < 0) return d.teams[side].picks[l]!;
+    return d.teams[side].picks[picks.at(-1)!]!;
+  };
+  /** Credit `n` kills to `side`: each a killer, a victim on the other side and 1–3 assisting teammates. */
+  const creditKills = (side: Side, n: number) => {
+    const firsts: [ChampId, ChampId][] = [];
+    for (let i = 0; i < n; i++) {
+      const killer = killerOf(side);
+      const victim = champIdOf(other(side));
+      const k = lines.get(killer);
+      const v = lines.get(victim);
+      if (k) k.kills++;
+      if (v) v.deaths++;
+      const mates = [...lines].filter(([c, l]) => l.side === side && c !== killer);
+      for (let a = 1 + rng.int(3); a > 0 && mates.length; a--) mates.splice(rng.int(mates.length), 1)[0]![1].assists++;
+      firsts.push([killer, victim]);
+    }
+    return firsts[0];
+  };
+  const creditObjective = (champ: ChampId) => {
+    const l = lines.get(champ);
+    if (l) l.objectives++;
+  };
   // The winner is drawn with exactly the draft's win chance, so a 60% draft wins 60% of games. The game then
   // leans its way: the winner takes each exchange with `lean` (more for a clear favourite, so stomps look like
   // stomps), nudged by the gold lead, so the loser still gets its plays and comebacks.
@@ -82,8 +127,8 @@ export function simulateGame(idx: StatsIndex, d: DraftState, blueWinChance: numb
     kills[s] += won;
     kills[o] += lost;
     goldLead += (s === "blue" ? 1 : -1) * (won - lost) * KILL_GOLD;
-    const killer = champIdOf(s);
-    const victim = champIdOf(o);
+    const [killer, victim] = creditKills(s, won) ?? [champIdOf(s), champIdOf(o)];
+    creditKills(o, lost);
     const text =
       won === 1 && lost === 0
         ? `${idx.name(killer)} takes down ${idx.name(victim)}`
@@ -95,7 +140,9 @@ export function simulateGame(idx: StatsIndex, d: DraftState, blueWinChance: numb
   const objective = (minute: number, kind: SimEventKind, name: string, gold: number) => {
     const s = roll();
     goldLead += s === "blue" ? gold : -gold;
-    events.push({ minute, side: s, kind, killer: champIdOf(s), text: `${idx.name(champIdOf(s))} secures ${name}` });
+    const by = champIdOf(s);
+    creditObjective(by);
+    events.push({ minute, side: s, kind, killer: by, text: `${idx.name(by)} secures ${name}` });
   };
   // Drakes stop once a team has four (its Dragon Soul); the Elder Dragon only comes 6 minutes after that and
   // 6 minutes after the last Elder, as in a real game. Takes drawn outside those rules don't happen.
@@ -123,13 +170,16 @@ export function simulateGame(idx: StatsIndex, d: DraftState, blueWinChance: numb
     if (!lanes.length) return;
     const lane = rng.pick(lanes);
     const tier = nextTier[enemy][lane]++;
+    const by = champIdOf(s);
+    creditObjective(by);
     goldLead += s === "blue" ? 0.6 : -0.6;
     events.push({
       minute,
       side: s,
       kind: "tower",
       structures: [`${enemy}-turret-${lane}-${tier}`],
-      text: `${idx.name(champIdOf(s))} ${label ?? `takes the ${lane} ${["", "outer", "inner", "inhibitor"][tier]} tower`}`,
+      killer: by,
+      text: `${idx.name(by)} ${label ?? `takes the ${lane} ${["", "outer", "inner", "inhibitor"][tier]} tower`}`,
     });
   };
 
@@ -224,7 +274,11 @@ export function simulateGame(idx: StatsIndex, d: DraftState, blueWinChance: numb
     text: `${winner === "blue" ? "Blue" : "Red"} side destroys the Nexus`,
   });
 
-  return { seed: rng.seed, winner, durationMin, events, kills };
+  // MVP: the best game on the winning team; ACE: the best on the losing team.
+  const players = [...lines].map(([champ, l]) => ({ champ, ...l, score: performance(l) }));
+  const best = (side: Side) =>
+    players.filter((p) => p.side === side).sort((a, b) => b.score - a.score || LANES.indexOf(a.lane) - LANES.indexOf(b.lane))[0]?.champ;
+  return { seed: rng.seed, winner, durationMin, events, kills, players, mvp: best(winner), ace: best(loser) };
 }
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
