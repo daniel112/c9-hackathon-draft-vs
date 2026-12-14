@@ -594,13 +594,29 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                   <div className="relative w-full max-w-80 min-w-0">
                     <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted-foreground" />
                     <Input
-                      className="h-11 rounded-none pl-10 text-base focus-visible:border-selection focus-visible:ring-selection/40 md:text-base"
+                      className="h-11 rounded-none pr-11 pl-10 text-base focus-visible:border-selection focus-visible:ring-selection/40 md:text-base"
                       placeholder="Search champion"
                       aria-label="Search champion"
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
+                      // Escape clears the search too, so the keyboard has the same quick way out.
+                      onKeyDown={(e) => e.key === "Escape" && query && (e.stopPropagation(), setQuery(""))}
                       disabled={paused}
                     />
+                    {query && (
+                      // One click clears the search; focus goes back to the box so you can type the next name.
+                      <button
+                        type="button"
+                        aria-label="Clear search"
+                        onClick={(e) => {
+                          setQuery("");
+                          (e.currentTarget.previousElementSibling as HTMLInputElement | null)?.focus();
+                        }}
+                        className="absolute top-1/2 right-1 grid size-9 -translate-y-1/2 place-items-center text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-selection/50"
+                      >
+                        <X className="size-5" />
+                      </button>
+                    )}
                   </div>
                   {viewTeam && (
                     <button
