@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowLeftRight, ArrowUp, Ban, Check, Search, Star, X } from "lucide-react";
 import {
   DEFAULT_WEIGHTS as W,
@@ -162,14 +162,41 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
     props.onDone(latestDraft.current);
   };
 
+  /** The champion grid's scroll position, kept across the AI's moves (see `act`). */
+  const gridScroll = useRef<HTMLDivElement>(null);
+  const lastScroll = useRef(0);
+  /** Whether the champion grid has more cards below what it shows (for the "More champions" cue). */
+  const [more, setMore] = useState(false);
+  const updateMore = () => {
+    const el = gridScroll.current;
+    setMore(!!el && el.scrollTop + el.clientHeight < el.scrollHeight - 4);
+  };
+  const keepScroll = useRef(false);
+  // After every ban or pick, put the grid's scroll where it belongs. Without this, scroll snapping follows the
+  // card it was snapped to, and a taken card moves to the end of the list, so the grid jumped to the bottom.
+  // Snapping is off while the position is set (else Chrome re-snaps to the card it followed) and back on a frame later.
+  useLayoutEffect(() => {
+    const el = gridScroll.current;
+    if (!el) return;
+    el.style.scrollSnapType = "none";
+    el.scrollTop = keepScroll.current ? lastScroll.current : 0;
+    const raf = requestAnimationFrame(() => (el.style.scrollSnapType = ""));
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft.taken.length]);
+
   /** Bans and picks. Picks have no lane until the trading phase (lanes are fitted behind the scenes for scoring). */
   const act = (champ: ChampId) => {
     if (!step) return;
     const next = pickChampion(idx, draft, champ);
+    // The AI's move never undoes what the player is doing: their peek (unless the AI just took it), their
+    // filters and where they had scrolled all stay. A human's own lock-in starts the next turn fresh.
+    const byAi = step.side === aiSide;
+    keepScroll.current = byAi;
     setDraft(next);
-    setHovered(undefined);
+    if (!byAi || hovered === champ) setHovered(undefined);
     setAiHover(undefined);
-    clearFilters();
+    if (!byAi) clearFilters();
     setTimeLeft(clock);
     if (isDraftDone(next)) {
       const sc = scoreDraft(idx, next);
@@ -304,7 +331,9 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
    * The banner shows the peek, from the player's side as if picking; otherwise the hover being previewed.
    */
   const peek = isAiTurn && !paused && hovered && !draft.taken.includes(hovered) ? hovered : undefined;
-  const bannerChamp = peek ?? shownHover;
+  // vs the AI the hover line only ever shows the player's own champion: the AI's hovers show in its slot, never
+  // here, so they can't replace what the player is reading. vs Friend it shows whoever is drafting.
+  const bannerChamp = peek ?? (aiSide && isAiTurn ? undefined : shownHover);
   /**
    * The banner's point of view. vs the AI always the player's, so it reads the same every turn (with the
    * other team's record against the champion); vs Friend the drafting side on a pick, the other side on a
@@ -360,6 +389,11 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
     if (!visible.some((v) => v.champ === c)) clearFilters();
     setHovered(c);
   };
+  // The "More champions" cue follows the list and the grid's size, not only scrolling.
+  useEffect(() => {
+    updateMore();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible.length, gridRows, draft.taken.length, step?.type]);
   // Keep the hovered champion in view in the grid (a panel click may hover one further down).
   useEffect(() => {
     if (hovered) document.querySelector(`[data-champ="${hovered}"]`)?.scrollIntoView({ block: "nearest" });
@@ -620,9 +654,14 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
 
                 {/* Champion cards with their numbers. The grid's height is a whole number of rows
                     (measured), and scrolling snaps to rows, so half a card never shows. */}
-                <div ref={gridBox} className="min-h-0 flex-1">
+                <div ref={gridBox} className="relative min-h-0 flex-1">
                   <div
-                    className="grid snap-y snap-mandatory grid-cols-[repeat(auto-fill,minmax(140px,1fr))] content-start gap-2 overflow-y-auto pr-2"
+                    ref={gridScroll}
+                    onScroll={(e) => {
+                      lastScroll.current = e.currentTarget.scrollTop;
+                      updateMore();
+                    }}
+                    className="scroll-slim grid snap-y snap-mandatory grid-cols-[repeat(auto-fill,minmax(140px,1fr))] content-start gap-2 overflow-y-auto pr-2"
                     style={{ height: gridRows?.height, gridAutoRows: gridRows?.rowH ?? CARD_H }}
                   >
                     {visible.length === 0 && (
@@ -673,6 +712,14 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                       );
                     })}
                   </div>
+                  {more && (
+                    // More cards below: a fade over the last row's edge and a small chip, gone at the end of the list.
+                    <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 grid h-14 place-items-end justify-center bg-linear-to-t from-background via-background/70 to-transparent pr-2">
+                      <span className="mb-1 flex items-center gap-1 border border-border bg-background px-2 font-display text-sm font-bold tracking-wider text-muted-foreground uppercase">
+                        More champions <ArrowDown className="size-4" />
+                      </span>
+                    </div>
+                  )}
                 </div>
               </main>
 
