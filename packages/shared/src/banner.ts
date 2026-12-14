@@ -50,14 +50,13 @@ export interface BannerOptions {
 
 export const toneOf = (wr: number): Tone => (wr >= 0.5 + TONE_MARGIN ? "good" : wr <= 0.5 - TONE_MARGIN ? "bad" : "even");
 const pct = (x: number) => `${Math.round(x * 100)}%`;
-const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
 /** Everything the banner shows for one hovered champion. */
 export function championBanner(idx: StatsIndex, draft: DraftState, champ: ChampId, o: BannerOptions): Banner {
   // All patches, like the win rate's fallback and the team record: the recent window alone is often thin.
   const games = LANES.reduce((n, l) => n + idx.roleGames(champ, l), 0);
   const tiles: BannerTile[] = [winRateTile(idx, champ)];
-  if (o.team) tiles.push(teamTile(idx, champ, o.team, o.whose));
+  if (o.team) tiles.push(teamTile(idx, champ, o.team));
   tiles.push(partnerTile(idx, draft, champ, o.view, o.whose));
   if (o.counters) tiles.push(laneTile(idx, draft, champ, o.view));
   return {
@@ -78,11 +77,15 @@ export function winRateTile(idx: StatsIndex, champ: ChampId): BannerTile {
   return { key: "winRate", value: pct(wr), label: "Win rate", tone: toneOf(wr) };
 }
 
-/** The team's own record with the champion (all patches), e.g. "7–3". */
-export function teamTile(idx: StatsIndex, champ: ChampId, team: string, whose: "your" | "their"): BannerTile {
+/**
+ * The team's own record with the champion (all patches), e.g. "7–3". Labelled with the team's name,
+ * so it's clear whose record it is on a ban turn too.
+ */
+export function teamTile(idx: StatsIndex, champ: ChampId, team: string): BannerTile {
   const r = idx.teamRecord(team, champ);
-  const label = `${cap(whose)} team's record`;
-  if (r.games === 0) return { key: "team", label: `${label} · never played` };
+  const name = idx.teamName(team);
+  const label = `${name} record`;
+  if (r.games === 0) return { key: "team", label: `${name} · never played` };
   return { key: "team", value: `${r.wins}–${r.games - r.wins}`, label, tone: toneOf(r.wins / r.games) };
 }
 

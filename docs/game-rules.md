@@ -54,7 +54,7 @@ Pro draft order, 20 steps. Each human turn has **45 seconds on Normal** and **30
 **Champion stats banner.** Above the action bar, a banner describes the champion being hovered (yours, or the AI's while it chooses): its name, the position it's usually played in, how often it's picked and banned, and up to four tiles:
 
 - **Win rate** in the current patches.
-- **Your team's record** with it (Pro draft only), e.g. 7–3.
+- **[Team] record** with it, labelled with the team's name (Pro draft only), e.g. "Cloud9 Kia record 7–3".
 - **With [champion]**: its win rate alongside the one of your picks it has played with most.
 - **Into [champion]**: its win rate against the enemy's champion in the lane it would take, once the enemy has one there. Hard and vs Friend with draft helpers off don't show this tile (no counter-pick information).
 
