@@ -11,6 +11,11 @@ import {
   currentStep,
   filterPool,
   championBanner,
+  panelEntries,
+  scoreParts,
+  statPanels,
+  type PanelEntry,
+  type PanelKind,
   isDraftDone,
   newDraft,
   pickChampion,
@@ -35,6 +40,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { ChampionIcon } from "../components/ChampionIcon";
 import { ChampionSplash } from "../components/ChampionSplash";
@@ -301,6 +307,26 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
   const bannerView: Side = peek ? actingSide : step?.type === "ban" ? enemyOf(step.side) : (step?.side ?? actingSide);
   const visible = filterPool(idx, draft, { query, position, team: teamPool ? viewTeam : undefined });
 
+  /** Pro draft with pro teams (Solo queue has none: Solo queue panels, no Team history). */
+  const teams = session.source === "pro" && !!session.teamIds;
+  /** The stat panels for the human whose turn it is (vs Friend: whoever is drafting), left to right. */
+  const panelKinds = step && !paused && !trade ? statPanels(assist, step.type, teams) : [];
+  const panels = useMemo(
+    () => panelKinds.filter((k) => k !== "score").map((kind) => ({ kind, entries: panelEntries(idx, draft, actingSide, kind) })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [idx, draft, actingSide, panelKinds.join()],
+  );
+  /** Clicking a champion in a panel hovers it, clearing any filter that hides it in the grid. */
+  const hoverFromPanel = (c: ChampId) => {
+    if (paused || draft.taken.includes(c)) return;
+    if (!visible.some((v) => v.champ === c)) clearFilters();
+    setHovered(c);
+  };
+  // Keep the hovered champion in view in the grid (a panel click may hover one further down).
+  useEffect(() => {
+    if (hovered) document.querySelector(`[data-champ="${hovered}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [hovered]);
+
   const phaseLabel = scouting
     ? "Scouting report"
     : trade
@@ -443,8 +469,20 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                 }
                 prompt={humanTurn ? `Click a champion to see its numbers before you ${step.type}.` : "The AI is choosing… Click any champion to see its numbers."}
               />
-              {/* Room for the stat panels (#14). */}
-              <div className="min-h-0 flex-1" aria-hidden />
+              {panelKinds.length > 0 && (
+                <StatPanels
+                  kinds={panelKinds}
+                  panels={panels}
+                  idx={idx}
+                  draft={draft}
+                  side={actingSide}
+                  teams={teams}
+                  team={session.teamIds?.[actingSide]}
+                  enemyName={teams ? idx.teamName(session.teamIds![enemyOf(actingSide)]!) : undefined}
+                  score={{ mine: live[actingSide], theirs: live[enemyOf(actingSide)].total }}
+                  onChampion={hoverFromPanel}
+                />
+              )}
 
               {/* One bar right above the grid: search, the clock, filters. Everything you act on is here. */}
               <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4">
@@ -507,7 +545,13 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                   The height is always a whole number of rows and scrolling snaps to rows, so half a row never shows. */}
               <div
                 className={cn(
-                  "grid h-76 shrink-0 snap-y snap-mandatory grid-cols-[repeat(auto-fill,minmax(96px,1fr))] content-start gap-2 overflow-y-auto pr-2 [@media(min-height:960px)]:h-102",
+                  "grid shrink-0 snap-y snap-mandatory grid-cols-[repeat(auto-fill,minmax(96px,1fr))] content-start gap-2 overflow-y-auto pr-2",
+                  // Whole rows only (n rows = 104n − 8 px). With the stat panels the grid gives up rows so the
+                  // panels keep a heading and two entries (134 px): 2 rows under 870 px window height, 3 up to
+                  // 1001 px, then 4. The ranges don't overlap, so the rules' order in the CSS doesn't matter. Without panels (Hard) it takes their space: 3 rows, 4 from 832 px, 5 from 964 px.
+                  panelKinds.length
+                    ? "h-50 [@media(min-height:870px)_and_(max-height:1001px)]:h-76 [@media(min-height:1002px)]:h-102"
+                    : "h-76 [@media(min-height:832px)_and_(max-height:963px)]:h-102 [@media(min-height:964px)]:h-128",
                 )}
               >
                 {visible.length === 0 && (
@@ -547,7 +591,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                   </div>
                 ))}
               </div>
-              <p className="hidden text-center text-sm text-muted-foreground [@media(min-height:960px)]:block">Scroll for more champions ↓</p>
+              <p className={cn("hidden text-center text-sm text-muted-foreground [@media(min-height:960px)]:block", !panelKinds.length && "mt-auto")}>Scroll for more champions ↓</p>
             </>
           )
         )}
@@ -570,6 +614,137 @@ const TONE_TEXT = { good: "text-good", bad: "text-bad", even: "" } as const;
  * The hovered champion: name, usual position, pick and ban rates, and up to four stat tiles.
  * Fixed height, so the rows below never squeeze it; with nothing hovered it shows a neutral prompt.
  */
+const PART_LABEL: Record<keyof ScoreBreakdown, string> = {
+  champStrength: "Champion strength",
+  laneMatchups: "Lane matchups",
+  synergy: "Team synergy",
+  side: "Side advantage",
+  teamHistory: "Team history",
+  total: "Draft score",
+};
+
+/**
+ * The stat panels between the banner and the action bar (which ones: `statPanels` in shared).
+ * Each list drops whole entries when the window is short: entries that don't fit wrap into a hidden
+ * column, and the strip is never shorter than a heading and two entries.
+ */
+function StatPanels(props: {
+  kinds: PanelKind[];
+  panels: { kind: PanelKind; entries: PanelEntry[] }[];
+  idx: StatsIndex;
+  draft: DraftState;
+  side: Side;
+  teams: boolean;
+  team?: string;
+  enemyName?: string;
+  score: { mine: ScoreBreakdown; theirs: number };
+  onChampion: (c: ChampId) => void;
+}) {
+  const { idx } = props;
+  const heading: Record<Exclude<PanelKind, "score">, string> = {
+    goodPicks: "Good picks right now",
+    bestBans: "Best bans",
+    struggles: `${props.enemyName ?? "They"} struggles against`,
+    comfort: `${props.enemyName ?? "Their"} comfort picks`,
+    strongest: "Strongest right now",
+    mostBanned: "Most banned",
+  };
+  const empty: Record<Exclude<PanelKind, "score">, string> = {
+    goodPicks: "Nothing stands out yet.",
+    bestBans: "No ban would change much.",
+    struggles: "No clear weak spots in the data.",
+    comfort: "No comfort picks left for their open roles.",
+    strongest: "Not enough games.",
+    mostBanned: "No ban data.",
+  };
+  const box = "flex min-h-0 min-w-0 flex-col gap-1.5 border border-border bg-muted/20 px-3 py-2";
+  const head = "section-heading truncate";
+  // Entries are 44 px; a list never shows part of one. Wrapped entries land in a hidden second column.
+  const list = "flex min-h-0 flex-1 flex-col flex-wrap content-start gap-x-8 gap-y-1 overflow-hidden";
+  const info = explainScore(idx, props.draft, props.side, props.team);
+  const parts = scoreParts(props.teams);
+  return (
+    <section
+      aria-label="Draft helpers"
+      className="grid min-h-[134px] flex-1 gap-2"
+      // The suggestions panel is wider, so its longest reason ("Beats Renata Glasc support") fits on one line.
+      style={{ gridTemplateColumns: props.kinds.map((k) => `minmax(0,${k === "goodPicks" || k === "bestBans" ? 1.3 : 1}fr)`).join(" ") }}
+    >
+      {props.kinds.map((kind) => {
+        if (kind === "score") {
+          const s = props.score.mine;
+          return (
+            <div key={kind} className={box}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <h3 tabIndex={0} className={cn(head, "w-fit cursor-help")}>
+                    Draft score <span className="text-foreground tabular-nums">{s.total.toFixed(1)}</span> vs{" "}
+                    <span className="tabular-nums">{props.score.theirs.toFixed(1)}</span>
+                  </h3>
+                </TooltipTrigger>
+                <TooltipContent side="top" className="grid max-w-72 gap-1 text-left">
+                  <TotalTip live />
+                </TooltipContent>
+              </Tooltip>
+              <ul className={list}>
+                {parts.map((k) => (
+                  <li key={k} className="w-full">
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span tabIndex={0} className="flex h-6 cursor-help items-center justify-between gap-3 text-base hover:bg-selection/10 focus-visible:bg-selection/10 focus-visible:outline-none">
+                          <span className="truncate">{PART_LABEL[k]}</span>
+                          <b className={cn("shrink-0 tabular-nums", s[k] > 0.05 ? "text-good" : s[k] < -0.05 ? "text-bad" : "text-muted-foreground")}>{signed(s[k])}</b>
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent side="top" className="grid max-w-80 gap-1.5 text-left">
+                        <ScorePartTip label={PART_LABEL[k]} value={s[k]} info={info[k]} />
+                      </TooltipContent>
+                    </Tooltip>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        }
+        const entries = props.panels.find((p) => p.kind === kind)?.entries ?? [];
+        return (
+          <div key={kind} className={box}>
+            <h3 className={head} title={heading[kind]}>
+              {heading[kind]}
+            </h3>
+            {entries.length === 0 ? (
+              <p className="text-base text-muted-foreground">{empty[kind]}</p>
+            ) : (
+              <ul className={list}>
+                {entries.map((e) => (
+                  <li key={e.champ} className="w-full">
+                    <button
+                      type="button"
+                      onClick={() => props.onChampion(e.champ)}
+                      className="flex h-11 w-full items-center gap-2 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-selection/50"
+                    >
+                      <ChampionIcon id={e.champ} name={idx.name(e.champ)} className="size-10 shrink-0 rounded-none" />
+                      <span className="grid min-w-0 flex-1 leading-5">
+                        <span className="flex min-w-0 justify-between gap-2 text-base font-semibold">
+                          <span className="truncate">{idx.name(e.champ)}</span>
+                          {e.value && <span className={cn("shrink-0 tabular-nums", e.tone && TONE_TEXT[e.tone])}>{e.value}</span>}
+                        </span>
+                        <span className="truncate text-base text-muted-foreground" data-reason>
+                          {e.reason}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 function StatsBanner(props: { banner?: Banner; prompt: string }) {
   const b = props.banner;
   return (
