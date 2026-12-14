@@ -127,6 +127,8 @@ Try it locally with no Firebase project: `npm run publish-soloq -- --no-deploy`,
 
 Riot's policies require a registered app (personal or production key) before this data is public; a development key is for building only.
 
+**Planned:** a scheduled cloud crawler storing matches in BigQuery, and a public solo-queue-only release. Phases, guardrails, tradeoffs and cost estimates are in [docs/future-plan.md](docs/future-plan.md).
+
 ## How a game works
 
 Ban and pick in pro draft order (no lanes during the draft). In a pro draft vs a friend, each player can pick their pro team (Player 2 can leave it on random). The AI drafts at human speed: it hovers, sometimes changes its mind, and takes longer on Normal and less time on Pro. Your clock depends on the level: Normal has none, Hard gives 45 seconds per turn, Pro and vs Friend 30 (real draft time). The draft screen keeps the original layout: the teams along the top, your scouting on the left (good picks or best bans on Normal and Friend, and the live draft score), the champion cards with their win and pick rates in the middle, the other team's weak spots, comfort picks and answers to their picks on the right (Normal, Hard and Friend; vs the AI this column doesn't change between turns), and the bans and picks along the bottom. Pro shows only the pre-draft scouting report: no panels, counter-pick hints or live score. Then a 60-second trading phase to swap champions between lanes, then the result. Full rules: [docs/game-rules.md](docs/game-rules.md).
