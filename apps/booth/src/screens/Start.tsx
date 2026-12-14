@@ -9,7 +9,7 @@ import type { Mode } from "../App";
 import { SplashWall } from "../components/SplashWall";
 import { HELP_LEVEL_LABEL, useLeaderboard } from "../lib/leaderboard";
 import { TeamLogo } from "../components/TeamLogo";
-import type { DataSource } from "../lib/stats";
+import { SOLOQ_ENABLED, type DataSource } from "../lib/stats";
 
 export interface StartChoice {
   mode: Mode;
@@ -273,6 +273,7 @@ export function Start(props: {
             </button>
             {settingsOpen && (
               <div id={settingsId} className="grid gap-4 border-t border-white/20 p-4">
+                {SOLOQ_ENABLED && (
                 <Field label="Data source">
                   <ToggleGroup
                     type="single"
@@ -298,6 +299,7 @@ export function Start(props: {
                     })}
                   </ToggleGroup>
                 </Field>
+                )}
                 {showTeams && (
                   <div className={cn("grid gap-3", friend && "grid-cols-2")}>
                     <TeamSelect

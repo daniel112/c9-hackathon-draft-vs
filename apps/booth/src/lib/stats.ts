@@ -50,11 +50,19 @@ async function loadPublishedSoloq(): Promise<StatsFile | undefined> {
   return stats;
 }
 
+/**
+ * Solo queue drafting is switched off for now (the owner will bring it back). Off, its stats aren't loaded, so
+ * every game is Pro draft, and the Start screen, Leaderboard and Data panel don't offer or mention it.
+ * Set to true to bring it all back; nothing else was removed.
+ */
+export const SOLOQ_ENABLED = false;
+
 export async function loadStats(): Promise<LoadedStats> {
   const res = await fetch("/stats.json");
   if (!res.ok) throw new Error(await res.text());
   const pro = (await res.json()) as StatsFile;
 
+  if (!SOLOQ_ENABLED) return { pro };
   // Solo queue is optional: published data first, then the copy bundled in the build, else none.
   try {
     const soloq = await loadPublishedSoloq();

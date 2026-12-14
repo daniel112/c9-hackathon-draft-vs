@@ -10,12 +10,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils";
 import { ChampionIcon } from "../components/ChampionIcon";
 import { TeamLogo } from "../components/TeamLogo";
-import type { DataSource } from "../lib/stats";
+import { SOLOQ_ENABLED, type DataSource } from "../lib/stats";
 import { clearLeaderboard, exportCsv, helpLevelLabel, useLeaderboard, type Range } from "../lib/leaderboard";
 
 export function Leaderboard(props: { onBack: () => void; champions: ChampionInfo[]; initialSource?: DataSource }) {
   const [range, setRange] = useState<Range>("today");
-  const [source, setSource] = useState<DataSource>(props.initialSource ?? "pro");
+  const [source, setSource] = useState<DataSource>(SOLOQ_ENABLED ? (props.initialSource ?? "pro") : "pro");
   // Entries store champion names; map back to ids for icons.
   const idByName = useMemo(() => new Map(props.champions.map((c) => [c.name, c.id])), [props.champions]);
   const rows = useLeaderboard(20, range, source);
@@ -42,12 +42,14 @@ export function Leaderboard(props: { onBack: () => void; champions: ChampionInfo
           Leaderboard
         </h1>
         <div className="flex flex-wrap gap-2">
-          <Tabs value={source} onValueChange={(v) => setSource(v as DataSource)}>
-            <TabsList>
-              <TabsTrigger value="pro">Pro draft</TabsTrigger>
-              <TabsTrigger value="soloq">Solo queue</TabsTrigger>
-            </TabsList>
-          </Tabs>
+          {SOLOQ_ENABLED && (
+            <Tabs value={source} onValueChange={(v) => setSource(v as DataSource)}>
+              <TabsList>
+                <TabsTrigger value="pro">Pro draft</TabsTrigger>
+                <TabsTrigger value="soloq">Solo queue</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          )}
           <Tabs value={range} onValueChange={(v) => setRange(v as Range)}>
             <TabsList>
               <TabsTrigger value="today">Today</TabsTrigger>

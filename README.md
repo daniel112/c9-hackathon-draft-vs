@@ -84,6 +84,8 @@ The UI uses [shadcn/ui](https://ui.shadcn.com) with the Cloud9 colours (C9 Blue 
 
 ## Solo queue data (optional, Riot API)
 
+> **Switched off in the game for now.** `SOLOQ_ENABLED = false` in `apps/booth/src/lib/stats.ts` stops the app loading these stats and hides the Solo queue choice, leaderboard tab and Data panel section; every game is Pro draft. The crawler, stats and publishing below are untouched; set it back to `true` to bring it back.
+
 A second dataset: ranked solo queue games played by **Diamond+** players, crawled from the Riot API.
 
 1. Get a key at [developer.riotgames.com](https://developer.riotgames.com). Development keys expire every 24 hours.

@@ -22,7 +22,7 @@ Team, side and data source keep their defaults and sit in one compact row under 
    The hover line (win rate, team record, partner) looks the same on every level. The trading phase is 60 seconds on every level.
 
    **Draft helpers (vs Friend only).** An on/off switch under the tiles, on by default and remembered for the next game. Off hides the suggestions (Good picks right now, Best bans) and the counter-pick info (the other team's weak spots and comfort picks, or Strongest right now and Most banned in Solo queue, and the hover line's "Into" tile). The draft score panel stays.
-3. **Data source** (in the compact row):
+3. **Data source** (in the compact row). **Solo queue drafting is switched off for now** (`SOLOQ_ENABLED` in `apps/booth/src/lib/stats.ts`): every game is Pro draft and the choice below is hidden. When it's back:
    - **Pro** uses pro matches from LCK, LEC, LTA and LCS (GRID data): the pro meta, comfort and flex picks.
    - **Solo queue** uses Ranked Solo/Duo games played by Diamond+ players (Riot API): what wins in high-elo ranked. It's only selectable when solo queue stats have been built on the machine (`npm run crawl-soloq`, then `npm run stats-soloq`).
    - Win rates, matchups, the role filter and the AI all use the chosen data. Each has its own leaderboard, because the scores come from different games.

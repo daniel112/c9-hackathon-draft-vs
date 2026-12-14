@@ -1,9 +1,10 @@
 import { Info } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
-import type { DataSource, LoadedStats } from "../lib/stats";
+import { SOLOQ_ENABLED, type DataSource, type LoadedStats } from "../lib/stats";
 
 /** Riot's required notice for projects using League of Legends data or IP. */
 export const RIOT_NOTICE =
@@ -43,11 +44,13 @@ export function DataInfo(props: { stats: LoadedStats; source?: DataSource; patch
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl lg:max-w-4xl">
         <DialogHeader>
           <DialogTitle className="text-xl">Where the numbers come from</DialogTitle>
-          <DialogDescription>Every score in Draft VS is built from real League games. Pick the data on the start screen.</DialogDescription>
+          <DialogDescription>
+            Every score in Draft VS is built from real League games.{SOLOQ_ENABLED && " Pick the data on the start screen."}
+          </DialogDescription>
         </DialogHeader>
 
         {/* The two data sources side by side, so the panel fits a booth screen without scrolling. */}
-        <div className="grid gap-4 sm:grid-cols-2 sm:gap-6">
+        <div className={cn("grid gap-4 sm:gap-6", SOLOQ_ENABLED && "sm:grid-cols-2")}>
         <section className="grid content-start gap-2 text-sm leading-relaxed">
           <h4 className="flex items-center gap-2 font-semibold">Pro draft {tag("pro")}</h4>
           <p>
@@ -62,6 +65,7 @@ export function DataInfo(props: { stats: LoadedStats; source?: DataSource; patch
           </p>
         </section>
 
+        {SOLOQ_ENABLED && (
         <section className="grid content-start gap-2 text-sm leading-relaxed">
           <h4 className="flex items-center gap-2 font-semibold">Solo queue draft {tag("soloq")}</h4>
           {soloq ? (
@@ -76,6 +80,7 @@ export function DataInfo(props: { stats: LoadedStats; source?: DataSource; patch
           )}
           <p className="text-muted-foreground">No pro teams here: no Team history, and both teams get the usual blue side edge.</p>
         </section>
+        )}
         </div>
 
         <Separator />
@@ -94,7 +99,7 @@ export function DataInfo(props: { stats: LoadedStats; source?: DataSource; patch
             </li>
             <li>
               <b className="text-foreground">Each pro team's most-played champions</b> and the ones it loses to most: in the
-              scouting report and the panels beside the cards (Solo queue: the strongest and most-banned champions).
+              scouting report and the panels beside the cards{SOLOQ_ENABLED && " (Solo queue: the strongest and most-banned champions)"}.
             </li>
           </ul>
           <p className="text-muted-foreground">
@@ -123,8 +128,8 @@ export function DataInfo(props: { stats: LoadedStats; source?: DataSource; patch
               <b className="text-foreground">Lane matchups</b> and <b className="text-foreground">Team synergy</b>.
             </li>
             <li>
-              <b className="text-foreground">Side advantage:</b> how much better a pro team does on its side than overall (in Solo
-              queue, the usual blue side edge).
+              <b className="text-foreground">Side advantage:</b> how much better a pro team does on its side than overall
+              {SOLOQ_ENABLED && " (in Solo queue, the usual blue side edge)"}.
             </li>
             <li>
               <b className="text-foreground">Team history</b> (Pro draft): how your team has done against the champions the other
@@ -134,7 +139,7 @@ export function DataInfo(props: { stats: LoadedStats; source?: DataSource; patch
           <p>
             Champions and teams with few games are pulled toward 50%, so one lucky 5–0 can't carry a draft. The gap between the two
             scores sets each team's win chance, and the simulated game plays out that chance. On the result, click any number to see
-            how it was worked out. Pro and solo queue scores have separate leaderboards.
+            how it was worked out.{SOLOQ_ENABLED && " Pro and solo queue scores have separate leaderboards."}
           </p>
         </section>
         </div>
