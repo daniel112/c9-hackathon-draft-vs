@@ -69,7 +69,7 @@ describe("championBanner", () => {
       expect(t.tone).toBeUndefined();
     }
     expect(tile(b, "winRate").label).toBe("Win rate · no games");
-    expect(tile(b, "team").label).toBe("Your team's record · never played");
+    expect(tile(b, "team").label).toBe("Team One · never played");
     expect(tile(b, "partner").label).toBe("With your picks · no games together");
   });
 
@@ -115,7 +115,7 @@ describe("championBanner", () => {
   it("from the enemy's point of view on a ban turn: their record and their picks", () => {
     // Blue is banning, so the banner looks at red (Team Two).
     const b = championBanner(idx, withPicks({ top: "gnar" }, { bot: "jinx" }), "aatrox", { view: "red", whose: "their", team: "t2", counters: true });
-    expect(tile(b, "team")).toMatchObject({ value: "1–3", label: "Their team's record", tone: "bad" });
+    expect(tile(b, "team")).toMatchObject({ value: "1–3", label: "Team Two record", tone: "bad" });
     expect(tile(b, "partner").label).toBe("With their picks · no games together");
     // Red's Aatrox would face blue's Gnar top.
     expect(tile(b, "lane").label).toBe("Into Gnar");
