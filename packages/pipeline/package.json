@@ -1,0 +1,21 @@
+{
+  "name": "@draft-vs/pipeline",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build-stats": "tsx src/build-stats.ts",
+    "crawl-soloq": "tsx src/crawl-soloq.ts",
+    "build-soloq-stats": "tsx src/build-soloq-stats.ts",
+    "fetch-icons": "tsx src/icons.ts",
+    "team-logos": "tsx src/team-logos.ts",
+    "publish-soloq": "tsx src/publish-soloq.ts"
+  },
+  "dependencies": {
+    "@draft-vs/shared": "*",
+    "csv-parse": "5.6.0",
+    "fzstd": "0.1.1"
+  },
+  "devDependencies": {
+    "tsx": "4.23.15"
+  }
+}

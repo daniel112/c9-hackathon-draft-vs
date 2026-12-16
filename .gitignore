@@ -1,0 +1,34 @@
+node_modules/
+
+# Secrets (Riot API key)
+.env
+.env.*
+!.env.example
+dist/
+*.tsbuildinfo
+.DS_Store
+
+# Sky's The Limit 2026 hackathon data: licensed, must not be committed
+stl-hackathon-2026-grid-starter/
+*.zst
+*.jsonl
+# Anything derived from the data (caches, extracts, local DBs) stays local. Exceptions: the transformed
+# generated/stats.json and generated/positions.json (organizers' ruling), and generated/icons/
+# (Riot's public Data Dragon art, not GRID data). See CLAUDE.md → Data license rules.
+generated/*
+!generated/stats.json
+!generated/positions.json
+!generated/icons/
+# Team logos (team-logos/*.png) are committed. SOURCES.tsv maps GRID team ids/names, so it stays local.
+team-logos/SOURCES.tsv
+*.parquet
+*.sqlite
+*.sqlite-*
+*.db
+*.duckdb
+*.csv
+
+# Firebase CLI cache and logs
+.firebase/
+firebase-debug*.log
+firestore-debug.log

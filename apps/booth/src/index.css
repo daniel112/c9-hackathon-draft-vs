@@ -1,0 +1,217 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+/* Display face (Barlow Condensed), bundled so it works offline. Add a weight here before using it. */
+@import "@fontsource/barlow-condensed/700.css";
+@import "@fontsource/barlow-condensed/800-italic.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+    --font-heading: var(--font-sans);
+    --font-sans: 'Geist Variable', sans-serif;
+    /* Wordmark, screen titles, team names, section headings and big numbers only. */
+    --font-display: 'Barlow Condensed', 'Geist Variable', sans-serif;
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar: var(--sidebar);
+    --color-chart-5: var(--chart-5);
+    --color-chart-4: var(--chart-4);
+    --color-chart-3: var(--chart-3);
+    --color-chart-2: var(--chart-2);
+    --color-chart-1: var(--chart-1);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/*
+ * Cloud9 palette. Main: C9 Blue #00aeef, White #ffffff. Secondary: Grey #b3b3b3, Black #000000.
+ * Surfaces are black with a little white mixed in. Red side and good/bad hints use functional
+ * colours that aren't in the palette, because League's blue vs red sides need them.
+ * The booth is dark only, so :root and .dark share the same values.
+ */
+:root,
+.dark {
+    --c9-blue: #00aeef;
+    --c9-white: #ffffff;
+    --c9-grey: #b3b3b3;
+    --c9-black: #000000;
+
+    --background: var(--c9-black);
+    --foreground: var(--c9-white);
+    --card: color-mix(in oklab, var(--c9-white) 5%, var(--c9-black));
+    --card-foreground: var(--c9-white);
+    --popover: color-mix(in oklab, var(--c9-white) 7%, var(--c9-black));
+    --popover-foreground: var(--c9-white);
+    --primary: var(--c9-blue);
+    --primary-foreground: var(--c9-black);
+    --secondary: color-mix(in oklab, var(--c9-white) 12%, var(--c9-black));
+    --secondary-foreground: var(--c9-white);
+    --muted: color-mix(in oklab, var(--c9-white) 9%, var(--c9-black));
+    --muted-foreground: var(--c9-grey);
+    --accent: color-mix(in oklab, var(--c9-blue) 18%, var(--c9-black));
+    --accent-foreground: var(--c9-white);
+    --destructive: #ff4d5e;
+    --border: color-mix(in oklab, var(--c9-white) 14%, transparent);
+    --input: color-mix(in oklab, var(--c9-white) 18%, transparent);
+    --ring: var(--c9-blue);
+    --radius: 0.625rem;
+
+    /* Selected, hovered-for-action and "your turn" states are white, so blue and red only ever mean the two teams. */
+    --selection: var(--c9-white);
+
+    /* League sides and hints */
+    --blue-side: var(--c9-blue);
+    --red-side: #ff4d5e;
+    --good: #3ddc97;
+    /* MVP (gold) and ACE (purple) awards after the simulated game, as in League's end-of-game screen */
+    --mvp: #f2c14e;
+    --ace: #a970ff;
+    --bad: #ff4d5e;
+
+    --chart-1: var(--c9-blue);
+    --chart-2: var(--c9-grey);
+    --chart-3: var(--c9-white);
+    --chart-4: color-mix(in oklab, var(--c9-blue) 50%, var(--c9-black));
+    --chart-5: color-mix(in oklab, var(--c9-grey) 50%, var(--c9-black));
+    --sidebar: var(--card);
+    --sidebar-foreground: var(--c9-white);
+    --sidebar-primary: var(--c9-blue);
+    --sidebar-primary-foreground: var(--c9-black);
+    --sidebar-accent: var(--accent);
+    --sidebar-accent-foreground: var(--c9-white);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--c9-blue);
+}
+
+@theme inline {
+    --color-c9-blue: var(--c9-blue);
+    --color-c9-grey: var(--c9-grey);
+    --color-selection: var(--selection);
+    --color-blue-side: var(--blue-side);
+    --color-red-side: var(--red-side);
+    --color-good: var(--good);
+    --color-bad: var(--bad);
+    --color-mvp: var(--mvp);
+    --color-ace: var(--ace);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    }
+  body {
+    @apply bg-background text-foreground;
+    }
+  button:not(:disabled), [role="button"]:not(:disabled) {
+    cursor: pointer;
+    }
+  html {
+    @apply font-sans;
+    }
+}
+/* The one section heading style (also used for table column headings). */
+@utility section-heading {
+    font-family: var(--font-display);
+    font-size: 1.125rem;
+    line-height: 1.2;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+}
+
+/* Slim, square scrollbar in the app's look: a faint track, a grey thumb that turns white on hover.
+   The booth runs Chrome; WebKit pseudo-elements give exact control (Firefox falls back to thin). */
+@utility scroll-slim {
+    scrollbar-gutter: stable;
+    &::-webkit-scrollbar { width: 6px; height: 6px; }
+    &::-webkit-scrollbar-track { background: color-mix(in oklab, var(--foreground) 8%, transparent); }
+    &::-webkit-scrollbar-thumb { background: color-mix(in oklab, var(--foreground) 35%, transparent); }
+    &::-webkit-scrollbar-thumb:hover { background: var(--selection); }
+    @supports not selector(::-webkit-scrollbar) {
+        scrollbar-width: thin;
+        scrollbar-color: color-mix(in oklab, var(--foreground) 35%, transparent) transparent;
+    }
+}
+
+/* Draft: low-time warning (10 s or less). Each animation restarts every second (keyed on the
+   seconds left), so it beats with the countdown. Reduced motion keeps the colours, drops the motion. */
+@theme {
+    --animate-countdown-pop: countdown-pop 1s ease-out both;
+    --animate-tick-glow: tick-glow 1s ease-out both;
+    --animate-edge-beat: edge-beat 1s ease-out both;
+    @keyframes countdown-pop {
+        0% { transform: scale(1.7); opacity: 0; }
+        18% { transform: scale(1); opacity: 1; }
+        100% { transform: scale(0.92); opacity: 0.35; }
+    }
+    @keyframes tick-glow {
+        0% { box-shadow: 0 0 18px 4px var(--bad); filter: brightness(1.5); }
+        100% { box-shadow: 0 0 0 0 transparent; filter: brightness(1); }
+    }
+    @keyframes edge-beat {
+        0% { opacity: 1; }
+        100% { opacity: 0.45; }
+    }
+}
+
+/* Draft: whose turn it is. The drafting column's top bar breathes in its turn colour (--turn: white
+   on a human's turn, the side colour on the AI's). Reduced motion keeps the bar, drops the breathing. */
+/* Start screen: the splash wall's two columns drift in opposite directions at different speeds. Each column
+   holds its cards twice and moves by half its height, so the loop is seamless. */
+@theme {
+    --animate-wall-up: wall-up 70s linear infinite;
+    --animate-wall-down: wall-down 95s linear infinite;
+    @keyframes wall-up {
+        from { transform: translateY(0); }
+        to { transform: translateY(-50%); }
+    }
+    @keyframes wall-down {
+        from { transform: translateY(-50%); }
+        to { transform: translateY(0); }
+    }
+}
+
+@theme {
+    --animate-turn-breathe: turn-breathe 1.6s ease-in-out infinite;
+    /* the ban slot being filled: its frame blinks white */
+    --animate-slot-blink: slot-blink 1s ease-in-out infinite;
+    @keyframes slot-blink {
+        0%, 100% { border-color: var(--selection); }
+        50% { border-color: transparent; }
+    }
+    @keyframes turn-breathe {
+        0%, 100% { opacity: 0.45; }
+        50% { opacity: 1; }
+    }
+}

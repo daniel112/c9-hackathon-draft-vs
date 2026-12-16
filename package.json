@@ -1,0 +1,34 @@
+{
+  "name": "draft-vs",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "stats": "npm run build-stats -w @draft-vs/pipeline --",
+    "icons": "npm run fetch-icons -w @draft-vs/pipeline",
+    "team-logos": "npm run team-logos -w @draft-vs/pipeline",
+    "crawl-soloq": "npm run crawl-soloq -w @draft-vs/pipeline --",
+    "stats-soloq": "npm run build-soloq-stats -w @draft-vs/pipeline --",
+    "publish-soloq": "npm run publish-soloq -w @draft-vs/pipeline --",
+    "firebase:setup": "node scripts/firebase-setup.mjs",
+    "emulators:data": "firebase emulators:start --only hosting:data --project demo-draft-vs",
+    "dev": "npm run dev -w @draft-vs/booth",
+    "build": "npm run build -w @draft-vs/booth",
+    "preview": "npm run preview -w @draft-vs/booth",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p packages/shared && tsc --noEmit -p packages/pipeline && tsc --noEmit -p apps/booth",
+    "check-data": "sh scripts/check-no-data.sh"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.43",
+    "firebase-tools": "15.37.0",
+    "typescript": "5.9.3",
+    "vitest": "2.1.9"
+  }
+}

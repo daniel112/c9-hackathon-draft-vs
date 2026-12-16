@@ -1,0 +1,27 @@
+{
+  "projects": {
+    "default": "c9-hackathon"
+  },
+  "targets": {
+    "demo-draft-vs": {
+      "hosting": {
+        "app": [
+          "demo-draft-vs"
+        ],
+        "data": [
+          "demo-draft-vs-data"
+        ]
+      }
+    },
+    "c9-hackathon": {
+      "hosting": {
+        "app": [
+          "c9-hackathon"
+        ],
+        "data": [
+          "c9-hackathon-data"
+        ]
+      }
+    }
+  }
+}
