@@ -189,7 +189,7 @@ export function App() {
         stats={stats}
         source={location.pathname === PATHS.result ? finished?.session.source : location.pathname === PATHS.draft ? session?.source : undefined}
       />
-      <RiotNotice />
+      <RiotNotice version={location.pathname === PATHS.start} />
     </div>
   );
 }

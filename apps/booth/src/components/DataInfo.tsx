@@ -13,10 +13,12 @@ export const RIOT_NOTICE =
   "officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties " +
   "are trademarks or registered trademarks of Riot Games, Inc.";
 
-export function RiotNotice() {
+/** The page footer: Riot's notice and, on the home page (`version`), the build's version under it. */
+export function RiotNotice(props: { version?: boolean }) {
   return (
     <footer className="mx-auto mt-8 max-w-3xl px-24 pb-2 text-center text-[0.7rem] leading-snug text-muted-foreground/75">
       {RIOT_NOTICE}
+      {props.version && <div className="mt-1 tabular-nums">Draft VS v{__APP_VERSION__}</div>}
     </footer>
   );
 }
