@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
-import { StatsIndex, createRng, type ChampionInfo, type DraftState, type Side, type StatsFile } from "@draft-vs/shared";
-import { loadStats, playablePatches, type DataSource, type LoadedStats } from "./lib/stats";
+import { createRng, latestSeason, seasonIndex, type ChampionInfo, type DraftState, type Side, type StatsFile, type StatsIndex } from "@draft-vs/shared";
+import { loadStats, type DataSource, type LoadedStats } from "./lib/stats";
 import { Start, type StartChoice } from "./screens/Start";
 import { Draft } from "./screens/Draft";
 import { Result } from "./screens/Result";
@@ -50,16 +50,16 @@ export function App() {
   }, []);
 
   /** Pro draft lane matchups also count solo queue games (half weight); a Solo queue game already is solo queue. */
-  const withCounters = (idx: StatsIndex, source: DataSource) => (source === "pro" ? idx.withSoloqLanes(stats?.soloqLanes) : idx);
+  const withCounters = (idx: StatsIndex, source: DataSource) => (source === "pro" ? idx.withSoloq(stats?.soloqLanes) : idx);
   const statsFor = (source: DataSource): StatsFile | undefined => (source === "soloq" ? stats?.soloq : stats?.pro);
   const draftIdx = useMemo(() => {
     const s = session && statsFor(session.source);
-    return s && session ? withCounters(new StatsIndex(s, session.patch), session.source) : undefined;
+    return s && session ? withCounters(seasonIndex(s), session.source) : undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stats, session]);
   const resultIdx = useMemo(() => {
     const s = finished && statsFor(finished.session.source);
-    return s && finished ? withCounters(new StatsIndex(s, finished.session.patch), finished.session.source) : undefined;
+    return s && finished ? withCounters(seasonIndex(s), finished.session.source) : undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stats, finished]);
   /** Most-played pro champions, for the start screen's splash art. */
@@ -83,7 +83,6 @@ export function App() {
     const rng = createRng();
     const source: DataSource = choice.source === "soloq" && stats.soloq ? "soloq" : "pro";
     const data = statsFor(source)!;
-    const patches = playablePatches(data);
     setLastChoice(choice);
     // Player 1's side: chosen, or a coin flip. (Always roll so the seed sequence stays the same.)
     const coin: Side = rng.next() < 0.5 ? "blue" : "red";
@@ -113,7 +112,8 @@ export function App() {
       teamIds,
       playerSide,
       source,
-      patch: rng.pick(patches.length ? patches : data.patches),
+      // Every draft is scored on the whole latest season (no random patch): "16.x".
+      patch: latestSeason(data).id,
       seed: rng.seed,
       helpers: choice.mode === "local" ? choice.helpers !== false : undefined,
     });
@@ -122,8 +122,6 @@ export function App() {
 
   /** Go back if we came from inside the app, otherwise to start. */
   const back = () => (location.key !== "default" ? navigate(-1) : navigate(PATHS.start));
-  const patch =
-    location.pathname === PATHS.draft ? session?.patch : location.pathname === PATHS.result ? finished?.session.patch : undefined;
 
   return (
     <div className="mx-auto flex min-h-screen max-w-[1400px] flex-col p-4">
@@ -190,7 +188,6 @@ export function App() {
       <DataInfo
         stats={stats}
         source={location.pathname === PATHS.result ? finished?.session.source : location.pathname === PATHS.draft ? session?.source : undefined}
-        patch={patch}
       />
       <RiotNotice />
     </div>

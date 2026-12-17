@@ -9,6 +9,8 @@ import {
   currentStep,
   pickChampion,
   recommendBans,
+  pickLikelihood,
+  BAN_PRESENCE_FULL,
   aiMove,
   createRng,
   openRoleShare,
@@ -159,6 +161,29 @@ describe("ban recommendations", () => {
     expect(plain.some((r) => r.champ === "c3" && r.threat > recs[0]!.threat)).toBe(false);
     // Banned/picked champions are never recommended.
     expect(recommendBans(withTeams, { ...d, taken: ["c3"] }, "blue").some((r) => r.champ === "c3")).toBe(false);
+  });
+
+  it("weights each ban by how likely the enemy is to pick it", () => {
+    const withTeams = new StatsIndex(
+      {
+        ...fixture,
+        teams: [{ id: "E", name: "Enemy", games: 20, wins: 12 }],
+        teamChamps: [
+          { team: "E", champ: "c3", games: 12, wins: 12, vsGames: 0, vsWins: 0 },
+          { team: "E", champ: "c4", games: 1, wins: 1, vsGames: 0, vsWins: 0 },
+        ],
+      },
+      "15.1",
+    );
+    const d = newDraft("15.1", "blue", { red: "E" });
+    const meta = (c: string) => Math.min(1, (withTeams.pickRate(c) + withTeams.banRate(c)) / BAN_PRESENCE_FULL);
+    // Their own champions count fully from five games, 0.6 after one (unless pros play it more than that).
+    expect(pickLikelihood(withTeams, d, "red", "c3")).toBe(1);
+    expect(pickLikelihood(withTeams, d, "red", "c4")).toBeCloseTo(Math.max(0.6, meta("c4")), 9);
+    // Never played: by pro presence alone, and so without a team.
+    const never = withTeams.pool().find((c) => withTeams.teamRecord("E", c).games === 0)!;
+    expect(pickLikelihood(withTeams, d, "red", never)).toBeCloseTo(meta(never), 9);
+    expect(pickLikelihood(withTeams, newDraft("15.1", "blue"), "red", "c3")).toBeCloseTo(meta("c3"), 9);
   });
 });
 

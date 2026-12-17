@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
+import { latestSeason } from "@draft-vs/shared";
 import { SOLOQ_ENABLED, type DataSource, type LoadedStats } from "../lib/stats";
 
 /** Riot's required notice for projects using League of Legends data or IP. */
@@ -21,9 +22,10 @@ export function RiotNotice() {
 }
 
 /** Small "ⓘ Data" button that opens a short explanation of the data sources. */
-export function DataInfo(props: { stats: LoadedStats; source?: DataSource; patch?: string }) {
+export function DataInfo(props: { stats: LoadedStats; source?: DataSource }) {
   const { pro, soloq } = props.stats;
   const span = (p: string[]) => `${p[0]}–${p[p.length - 1]}`;
+  const season = latestSeason(props.source === "soloq" && soloq ? soloq : pro);
   const info = soloq?.sourceInfo ?? {};
   const region = String(info.platform ?? "").replace(/\d+$/, "").toUpperCase();
   const tag = (s: DataSource) =>
@@ -103,14 +105,9 @@ export function DataInfo(props: { stats: LoadedStats; source?: DataSource; patch
             </li>
           </ul>
           <p className="text-muted-foreground">
-            {props.patch ? (
-              <>
-                This draft: patch <b className="text-foreground">{props.patch}</b>, blended
-              </>
-            ) : (
-              "Each draft plays on one patch, blended"
-            )}{" "}
-            with the 4 patches before it (older ones count less), so small samples don't swing the numbers.
+            Every draft is scored on the <b className="text-foreground">{season.label}</b>: all {season.games.toLocaleString()} games
+            on patches {span(season.patches)}, counted equally. Earlier seasons only steady the numbers where this season has few
+            games.
           </p>
         </section>
 

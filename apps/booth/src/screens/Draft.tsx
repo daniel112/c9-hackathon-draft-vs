@@ -33,6 +33,7 @@ import {
   type DraftState,
   type Lane,
   type Side,
+  patchLabel,
   type StatsIndex,
   type ScoreBreakdown,
   type ScoutRow,
@@ -45,6 +46,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { ClickTip } from "../components/ClickTip";
 import { cn } from "@/lib/utils";
 import { ChampionIcon } from "../components/ChampionIcon";
 import { ChampionSplash } from "../components/ChampionSplash";
@@ -364,7 +366,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
     const set = (c: ChampId, h: { text: string; tone: "good" | "bad" | "even"; ban?: boolean }) => void (m.has(c) || m.set(c, h));
     for (const p of panels) if (p.kind === "bestBans") for (const e of p.entries) set(e.champ, { text: `Best ban ${e.value}`, tone: "bad", ban: true });
     if (assist.counters && step.type === "pick")
-      for (const g of answersTo(idx, draft, actingSide, 3, 3)) for (const a of g.answers) set(a.champ, { text: `↑ ${a.label} vs ${idx.name(g.enemy)}`, tone: "good" });
+      for (const g of answersTo(idx, draft, actingSide, 3, 5)) for (const a of g.answers) set(a.champ, { text: `↑ ${a.label} vs ${idx.name(g.enemy)}`, tone: "good" });
     for (const p of panels)
       if (p.kind === "goodPicks")
         for (const e of p.entries) set(e.champ, { text: e.reason === "Strongest pick right now" ? "Strongest pick" : e.reason, tone: e.reason === "Comfort pick" ? "even" : "good" });
@@ -576,7 +578,7 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
             <h2 className="section-heading" aria-live="polite">
               {phaseLabel}
             </h2>
-            · {session.source === "soloq" ? "Solo queue" : "Pro draft"} · Patch {session.patch}
+            · {session.source === "soloq" ? "Solo queue" : "Pro draft"} · {patchLabel(session.patch)}
             <Button
               variant={quitArmed ? "destructive" : "ghost"}
               size="xs"
@@ -724,8 +726,8 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                           whose: bannerView === actingSide ? "your" : "their",
                           team: session.source === "pro" ? session.teamIds?.[bannerView] : undefined,
                           enemyTeam: session.source === "pro" && session.mode !== "local" ? session.teamIds?.[enemyOf(actingSide)] : undefined,
-                          // Your ban: how good they are with it. On the AI's turns it stays their record against it.
-                          ban: humanTurn && step?.type === "ban",
+                          // Ban phases (yours or the AI's turn): how good they are with it, so it doesn't flip mid-phase.
+                          ban: step?.type === "ban",
                           counters: assist.counters,
                         })
                       : undefined
@@ -779,9 +781,10 @@ export function Draft(props: { session: Session; idx: StatsIndex; onDone: (d: Dr
                             <span className="relative text-sm leading-5 text-white/75 tabular-nums">
                               Win {pct(idx.winRate(c))} · Pick {pct(idx.pickRate(c))}
                             </span>
-                            <span title={hint?.text} className={cn("relative w-full truncate text-sm leading-5 font-semibold", hint ? TONE_TEXT[hint.tone] || "text-muted-foreground" : "")}>
+                            {/* No hint: say when the numbers lean on older pro or solo queue games. */}
+                            <span title={hint?.text} className={cn("relative w-full truncate text-sm leading-5 font-semibold", hint ? TONE_TEXT[hint.tone] || "text-muted-foreground" : "font-normal text-white/60")}>
                               {hint?.ban && <Ban aria-hidden className="mr-1 inline size-4 align-[-2px]" />}
-                              {hint?.text ?? " "}
+                              {hint?.text ?? (idx.fewProGames(c) ? "Few pro games" : " ")}
                             </span>
                           </button>
                           {hovered === c && humanTurn && !taken && (
@@ -862,7 +865,10 @@ const PART_LABEL: Record<keyof ScoreBreakdown, string> = {
 /** Minimum height of a champion card in the grid (rows are this plus an 8 px gap). */
 const CARD_H = 112;
 
-/** A list of panel entries that drops whole entries when the box is short (they wrap into a hidden column). */
+/**
+ * A list of panel entries that drops whole entries when the box is short (they wrap into a hidden column).
+ * With `scroll` (Counters, which can be long) nothing is dropped: the list scrolls, with a scrollbar that's always visible.
+ */
 function EntryList(props: {
   entries: PanelEntry[];
   idx: StatsIndex;
@@ -870,13 +876,19 @@ function EntryList(props: {
   onChampion: (c: ChampId) => void;
   /** whose record a "record on it" / "record vs it" line is: shown as the team's logo (else "Their") */
   recordOf?: { id: string; name: string };
+  scroll?: boolean;
 }) {
   const { idx } = props;
   if (!props.entries.length) return <p className="text-base text-muted-foreground">{props.empty}</p>;
   return (
-    <ul className="flex min-h-0 flex-1 flex-col flex-wrap content-start gap-x-8 gap-y-1 overflow-hidden">
+    <ul
+      className={cn(
+        "flex min-h-0 flex-1 flex-col gap-y-1",
+        props.scroll ? "scroll-slim overflow-y-auto pr-2" : "flex-wrap content-start gap-x-8 overflow-hidden",
+      )}
+    >
       {props.entries.map((e) => (
-        <li key={e.champ} className="w-full">
+        <li key={e.champ} className="w-full shrink-0">
           <button
             type="button"
             onClick={() => props.onChampion(e.champ)}
@@ -923,9 +935,9 @@ const PICK_TAB_INFO: Partial<Record<GoodPickTab, ReactNode>> = {
   ),
   counters: (
     <>
-      <b>Counters:</b> champions that won most often in lane against the other team&apos;s latest picks, only for lanes you still
-      have to fill. The % is their win rate in that matchup, from pro games plus Diamond+ solo queue games (each solo queue game
-      counts half).
+      <b>Counters:</b> champions that won most often in lane against each of the other team&apos;s picks, for every lane you
+      still have to fill (their latest pick first; scroll for the rest). The % is their win rate in that matchup, from pro games
+      plus Diamond+ solo queue games (each solo queue game counts half).
     </>
   ),
   synergy: (
@@ -1021,7 +1033,7 @@ function ScoutRail(props: {
                   ))}
                 </TabsList>
               </Tabs>
-              <EntryList entries={current.entries} idx={props.idx} empty={PICK_TAB_EMPTY[current.tab]} onChampion={props.onChampion} />
+              <EntryList entries={current.entries} idx={props.idx} empty={PICK_TAB_EMPTY[current.tab]} onChampion={props.onChampion} scroll={current.tab === "counters"} />
             </section>
           );
         }
@@ -1042,13 +1054,13 @@ function ScoutRail(props: {
   );
 }
 
-/** The draft score for one side: both totals, then each score part as a bar around 0, with explanations on hover. */
+/** The draft score for one side: both totals, then each score part as a bar around 0, with explanations on hover or click. */
 function ScoreBars(props: { side: Side; idx: StatsIndex; tipSide: "left" | "right"; mine: ScoreBreakdown; theirs: number; draft: DraftState; team?: string; teams: boolean }) {
   const s = props.mine;
   const info = explainScore(props.idx, props.draft, props.side, props.team);
   return (
     <section className="mt-auto grid shrink-0 gap-1.5">
-      <Tooltip>
+      <ClickTip>
         <TooltipTrigger asChild>
           <h3 tabIndex={0} className="section-heading w-fit cursor-help">
             Draft score <span className="text-foreground tabular-nums">{s.total.toFixed(1)}</span> vs <span className="tabular-nums">{props.theirs.toFixed(1)}</span>
@@ -1057,11 +1069,11 @@ function ScoreBars(props: { side: Side; idx: StatsIndex; tipSide: "left" | "righ
         <TooltipContent side={props.tipSide} className="grid max-w-72 gap-1 text-left">
           <TotalTip live />
         </TooltipContent>
-      </Tooltip>
+      </ClickTip>
       {scoreParts(props.teams).map((k) => {
         const v = s[k];
         return (
-          <Tooltip key={k}>
+          <ClickTip key={k}>
             <TooltipTrigger asChild>
               <div
                 tabIndex={0}
@@ -1078,7 +1090,7 @@ function ScoreBars(props: { side: Side; idx: StatsIndex; tipSide: "left" | "righ
             <TooltipContent side={props.tipSide} className="grid max-w-80 gap-1.5 text-left">
               <ScorePartTip label={PART_LABEL[k]} value={v} info={info[k]} />
             </TooltipContent>
-          </Tooltip>
+          </ClickTip>
         );
       })}
     </section>
@@ -1203,8 +1215,15 @@ function HoverLine(props: { banner?: Banner; prompt: string; lockIn?: { label: s
             <div className="flex min-w-0 items-baseline gap-3">
               <span className="shrink-0 font-display text-3xl leading-none font-extrabold uppercase italic">{b.name}</span>
               <span className="truncate text-base text-muted-foreground">
-                {b.usualLane && `Usually ${b.usualLane === "bot" ? "bot lane" : b.usualLane} · `}Picked in {pct(b.pickRate)} · Banned in {pct(b.banRate)}
-                {b.lowData && ` · Only ${b.games} pro ${b.games === 1 ? "game" : "games"}: rough numbers`}
+                {/* Kept short so it fits one line: no pick and ban rates when both are 0%, short ones beside the pro games note. */}
+                {[
+                  b.usualLane && `Usually ${b.usualLane === "bot" ? "bot lane" : b.usualLane}`,
+                  (pct(b.pickRate) !== "0%" || pct(b.banRate) !== "0%") &&
+                    (b.lowData ? `Pick ${pct(b.pickRate)} · Ban ${pct(b.banRate)}` : `Picked in ${pct(b.pickRate)} · Banned in ${pct(b.banRate)}`),
+                  b.lowData && (b.games ? `Only ${b.games} pro ${b.games === 1 ? "game" : "games"}` : "No pro games") + (b.soloq ? "" : ": rough numbers"),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </span>
             </div>
             {/* Tiles that don't fit wrap onto a hidden second line, so none is ever cut in half. */}
@@ -1542,13 +1561,18 @@ export function explainScore(idx: StatsIndex, d: DraftState, side: Side, team?: 
   const sideVal = sideInfo.edge * 100 * W.side * 0.5;
   const sideName = side === "blue" ? "Blue" : "Red";
   const rec = sideInfo.record;
+  // The other team's side record is in its own score, not in this number: say so, with its value.
+  const otherSide: Side = side === "blue" ? "red" : "blue";
+  const otherTeam = d.teamIds?.[otherSide];
+  const otherSideVal = idx.sideEdge(otherSide, otherTeam).edge * 100 * W.side * 0.5;
+  const otherName = otherTeam ? idx.teamName(otherTeam) : "The other team";
   const byImpact = (xs: ScoreLine[]) => [...xs].sort((a, b) => Math.abs(b.pts) - Math.abs(a.pts)).slice(0, 5);
 
   return {
     champStrength: {
       about: teamName
         ? `How well ${teamName} does on each of these champions in their lane. Comfort picks the team wins with score higher.`
-        : "How strong each of your champions is in its lane on this patch.",
+        : "How strong each of your champions is in its lane this season.",
       how: `Each pick adds (win rate − 50%) × 100.${teamName ? " The team's own record is pulled toward the general win rate, so a few games don't swing it much." : ""} A champion rarely played in its lane loses ${W.offRolePenalty}.`,
       lines: byImpact(strength),
       empty: "No picks yet.",
@@ -1570,7 +1594,7 @@ export function explainScore(idx: StatsIndex, d: DraftState, side: Side, team?: 
         ? `${teamName} wins ${pctText(rec.games ? rec.wins / rec.games : rec.overall)} on ${side} side (${rec.wins}–${rec.games - rec.wins}) and ${pctText(rec.overall)} overall.`
         : `Blue side wins ${pctText(idx.sideWr)} of games in this data.`,
       how: rec
-        ? `Half of how much better (or worse) the team does on this side than overall, in points. Few games on a side pull it toward the usual ${sideName.toLowerCase()}-side ${signed(sideInfo.general * 50)}. It's fixed for the whole draft.`
+        ? `Half of how much better (or worse) the team does on this side than overall, in points. Few games on a side pull it toward the usual ${sideName.toLowerCase()}-side ${signed(sideInfo.general * 50)}. ${otherName}'s ${otherSide}-side record is counted the same way in its own score (${signed(otherSideVal)}), not in this number. It's fixed for the whole draft.`
         : "Half of the blue-side edge goes to blue and the same amount comes off red. It's fixed for the whole draft.",
       lines: [{ text: `${sideName} side`, pts: sideVal }],
       empty: "",

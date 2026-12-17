@@ -30,6 +30,22 @@ export interface BanSuggestion {
   threat: number;
 }
 
+/** Pro presence (pick rate + ban rate on these patches) at which a champion the enemy has never played counts fully. */
+export const BAN_PRESENCE_FULL = 0.2;
+
+/**
+ * How likely `side` is to pick this champion, 0–1 (owner's call, 2026-12-17). A pro team's own champions count
+ * fully, more so the more games it has on them (0.6 after one game, 1 from five); anything else counts by its pro
+ * presence on these patches, fully from `BAN_PRESENCE_FULL`. So a champion the team never plays and pros rarely
+ * touch isn't worth a ban, however good the score says it would be.
+ */
+export function pickLikelihood(idx: StatsIndex, d: DraftState, side: Side, champ: ChampId): number {
+  const meta = Math.min(1, (idx.pickRate(champ) + idx.banRate(champ)) / BAN_PRESENCE_FULL);
+  const team = d.teamIds?.[side];
+  const games = team ? idx.teamRecord(team, champ).games : 0;
+  return Math.max(meta, games ? Math.min(1, 0.5 + games / 10) : 0);
+}
+
 /**
  * Best bans for `side` right now: the champions that would help the enemy most if they picked
  * them next. Considers champions with recent games (the pool) that are still available.
@@ -42,10 +58,14 @@ export function recommendBans(idx: StatsIndex, d: DraftState, side: Side, count 
   return idx
     .pool()
     .filter((c) => !taken.has(c))
-    // Weighted by how likely the enemy is to still want it: roles they've filled don't count.
+    // Weighted by how likely the enemy is to still want it: roles they've filled don't count, and neither do
+    // champions they'd hardly pick (`pickLikelihood`).
     .map((champ) => ({
       champ,
-      threat: (gap(idx, withPick(idx, d, enemy, champ), enemy) - base) * openRoleShare(idx, champ, openLanes(d, enemy)),
+      threat:
+        (gap(idx, withPick(idx, d, enemy, champ), enemy) - base) *
+        openRoleShare(idx, champ, openLanes(d, enemy)) *
+        pickLikelihood(idx, d, enemy, champ),
     }))
     .filter((s) => s.threat > 0)
     .sort((a, b) => b.threat - a.threat)
@@ -204,7 +224,7 @@ export interface AnswerGroup {
 /**
  * Counters to the enemy's picks: for each champion `side`'s opponent has picked, the available
  * champions with the best lane matchup against it in its usual role (real games only). Uses the counter lookups,
- * which blend in solo queue games at half weight when the app has them (`StatsIndex.withSoloqLanes`).
+ * which blend in solo queue games at half weight when the app has them (`StatsIndex.withSoloq`).
  * Lanes `side` can no longer fill are skipped (flex picks may move: see `canFitLanes`), and so are answers that
  * wouldn't fit the team.
  */

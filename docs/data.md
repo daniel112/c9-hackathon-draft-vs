@@ -128,31 +128,40 @@ About 3.5 MB on disk and about 270 KB gzipped. Champions are keyed by GRID `char
 
 ## Turning counts into numbers (run time)
 
-Code: `StatsIndex` in [`packages/shared/src/stats.ts`](../packages/shared/src/stats.ts). One index is built for each game's patch. That takes about 30k rows, so it's instant.
+Code: `StatsIndex` in [`packages/shared/src/stats.ts`](../packages/shared/src/stats.ts). One index is built per game with `seasonIndex(stats)`. That takes about 30k rows, so it's instant.
 
-### Patch window
+### Season window
 
-A single patch has only about 20–130 games, which is too few. So each game blends the chosen patch with the 4 patches before it, weighted:
+Every draft is scored on the **latest season** in the stats file: all its patches together, each counting fully (`latestSeason`, `seasonIndex`). Today that's the 2026 season, the 14 patches 16.1–16.17 with 450 games. A season is a patch's major version (15.x = 2025, 16.x = 2026).
 
-| Patch | chosen | −1 | −2 | −3 | −4 | older |
-|---|---:|---:|---:|---:|---:|---:|
-| Weight for champion stats and bans | 1 | 0.6 | 0.36 | 0.22 | 0.13 | 0 |
-| Weight for matchups and synergy | 1 | 0.6 | 0.36 | 0.22 | 0.13 | 0.3 |
+| Patches | latest season (16.x) | earlier seasons (15.x) |
+|---|---:|---:|
+| Weight for champion stats and bans | 1 | 0 |
+| Weight for matchups and synergy | 1 | 0.3 |
 
-Matchups and synergy are pairs, so they're much sparser. They also draw on older patches at weight 0.3. Patches *after* the chosen one are never used.
+Matchups and synergy are pairs, so they're much sparser. They also draw on earlier seasons at weight 0.3. Earlier seasons also feed the champion win rate's baseline (below), team records and role history.
 
-**Lane matchups also count solo queue** (Pro draft): `laneMatchups` from `stats-soloq-na1.json` are added on top, all patches alike, each solo queue game counting as half a pro game (`SOLOQ_LANE_WEIGHT`, `StatsIndex.withSoloqLanes`). That covers about three times as many lane matchups as pro play alone, and feeds the draft score's Lane matchups, the AI, the hover line, counters and the trading face-off. Counters' "plays this lane" check (10 games) counts solo queue lane games the same way; the off-role penalty and everything else stay pro-only. Changing this moves scores, so older leaderboard rows were scored on pro matchups only.
+**Why one season and not a random patch** (owner's call, 2026-12-17). Until then each draft rolled one of the 21 patches with 30+ games and blended it with the 4 before it (weights 1, 0.6, 0.36, 0.22, 0.13; `new StatsIndex(stats, patch)` still does this). Measured on the real stats:
+
+- Players had no way to know what the patch was for.
+- It made the leaderboard partly luck: the same drafter (hard AI as Cloud9, same opponents) averaged 106 on the stingiest patch and 119 on the most generous.
+- The newest patch alone is too thin (about 51 weighted games in its window); the whole season has a median of 36 games per common champion-lane.
+
+What it costs: less variety (in 300 AI drafts Cloud9's side picked 22 different champions, against 50 with random patches), and scores about 9 points higher, so leaderboard rows from before the change aren't comparable. Those rows keep their single patch and show it ("Patch 15.8"); new rows hold "16.x" and show "2026 season" (`patchLabel`).
+
+**Lane matchups also count solo queue** (Pro draft): `laneMatchups` from `stats-soloq-na1.json` are added on top, all patches alike, each solo queue game counting as half a pro game (`SOLOQ_WEIGHT`, `StatsIndex.withSoloq`). That covers about three times as many lane matchups as pro play alone, and feeds the draft score's Lane matchups, the AI, the hover line, counters and the trading face-off. Counters' "plays this lane" check (10 games) counts solo queue lane games the same way. Solo queue also fills in the champion win rate's baseline and the roles of champions pros barely play (above); synergy, team records and side stay pro-only. Changing this moves scores, so older leaderboard rows were scored on pro matchups only.
 
 ### Champion win rate (two-level smoothing)
 
 Small samples would otherwise produce fake stars, such as a champion going 5–0 in a lane on one patch. Each win rate is pulled toward a more reliable baseline:
 
 ```
-prior     = (allWins + 0.5 × 100) / (allGames + 100)        all patches, this lane → pulled toward 50%
-winRate   = (windowWins + prior × 40) / (windowGames + 40)  patch window → pulled toward prior
+base      = (soloqWins×½ + 0.5 × 100) / (soloqGames×½ + 100)  solo queue, this lane → pulled toward 50% (50% without it)
+prior     = (allWins + base × 100) / (allGames + 100)        all pro patches, this lane → pulled toward base
+winRate   = (windowWins + prior × 40) / (windowGames + 40)    season → pulled toward prior
 ```
 
-A champion needs a lot of games to move far from its long-run rate, and that long-run rate needs a lot of games to move far from 50%.
+A champion needs a lot of games to move far from its long-run rate, and that long-run rate needs a lot of pro games to move far from the baseline. In a Pro draft the baseline is the champion's Diamond+ solo queue rate, each solo queue game counting half a pro game (`SOLOQ_WEIGHT`, `StatsIndex.withSoloq`; owner's call, 2026-12-17), so it only shows where pro games are few: a champion pros never play gets its (heavily smoothed) solo queue rate instead of a flat 50%.
 
 ### Matchups and synergy
 
@@ -162,8 +171,8 @@ A champion needs a lot of games to move far from its long-run rate, and that lon
 
 - **Pick rate:** weighted games played ÷ weighted games in the window.
 - **Ban rate:** weighted bans ÷ weighted games in the window.
-- **Role history (`roleGames`):** a champion's games in a lane across *all* patches. Used for auto lane assignment, the off-role penalty, and keeping the AI to real roles (at least 10 games).
-- **Champion pool:** champions with any games or bans in the window, most played first.
+- **Role history (`roleGames`):** a champion's games in a lane across *all* patches. Used for auto lane assignment, the off-role penalty, and keeping the AI to real roles (at least 10 games). A champion with fewer than 10 pro games (`ROLE_FALLBACK_GAMES`) also counts its solo queue games at half weight, so it still has real roles.
+- **Champion pool:** every champion is draftable in a Pro draft: first those with pro games or bans in the window, most played first, then every other champion with solo queue games (by those). Cards of champions with no pro picks in the window say "Few pro games", and the hover line says how many pro games there are ("No pro games", "Only 3 pro games") and drops pick and ban rates that round to 0%, so it stays on one line. Solo queue champions the pipeline couldn't match to a GRID id (`riot-{key}`) are matched to a pro champion of the same name when there is one, so none is listed twice. The AI still drafts from the most-played champions, so in practice it never takes these.
 
 All of these settings are in `DEFAULT_STATS_OPTIONS`.
 
@@ -178,7 +187,7 @@ Points are `(winRate − 50%) × 100`, so a 53% win rate is worth +3 points. Eac
 | Champion strength | Σ over 5 lanes of points(champion's win rate in that lane), minus **4** for each champion with fewer than 10 all-time games in that lane | 1 |
 | Lane matchups | Σ over lanes where both sides have picked: points(my champion vs theirs) | 1 |
 | Team synergy | Σ over the 10 teammate pairs: points(pair win rate) | 0.3 |
-| Side advantage | Half the side's edge in points. Without a pro team (Solo queue): ± points(blue side win rate) × 0.5; blue wins 53.0%, so +1.5 for blue and −1.5 for red. With a pro team: the team's win rate on its side minus its overall win rate, pulled toward that general edge (k = 20 games, `sideEdge` in `stats.ts`), × 100 × 0.5. Cloud9 Kia is 50–19 on blue and 39–33 on red (63.1% overall), so about +4.0 on blue and −3.8 on red | 1 |
+| Side advantage | Half the side's edge in points. Without a pro team (Solo queue): ± points(blue side win rate) × 0.5; blue wins 53.0%, so +1.5 for blue and −1.5 for red. With a pro team: the team's win rate on its side minus its overall win rate, pulled toward that general edge (k = 20 games, `sideEdge` in `stats.ts`), × 100 × 0.5. Cloud9 Kia is 50–19 on blue and 39–33 on red (63.1% overall), so about +4.0 on blue and −3.8 on red. Each team's number comes from its own record only; the other team's side record is in the other team's score, so the gap between the two scores reflects both (the tooltip says so, with the other team's value) | 1 |
 | Team history (Pro draft only) | Σ over the enemy's picks: points(your team's record against that champion, pulled toward 50% with k = 20) | 0.5 |
 | **Draft score** | **50 + the sum of the above** | |
 
@@ -193,7 +202,7 @@ Partial drafts score fine (empty lanes count 0), which is how the live score upd
 ## Where else the stats are used
 
 - **Lanes during the draft**: picks have no lane until the [trading phase](game-rules.md#2-trading-phase-flex-swaps). For scoring, each team's champions are fitted to lanes by maximising Σ log P(lane | champion) from pro role history ([`lanes.ts`](../packages/shared/src/lanes.ts)).
-- **Suggested bans** ([`recommend.ts`](../packages/shared/src/recommend.ts)): for each available champion, add it to the enemy's picks (lanes re-fitted) and measure the change in the enemy's score lead, including team history in Pro draft, then multiply by its **open-role share**.
+- **Suggested bans** ([`recommend.ts`](../packages/shared/src/recommend.ts)): for each available champion, add it to the enemy's picks (lanes re-fitted) and measure the change in the enemy's score lead, including team history in Pro draft, then multiply by its **open-role share** and its **pick likelihood** (`pickLikelihood`): 1 for a champion the enemy team has played 5+ times (0.6 after one game), otherwise its pro pick rate + ban rate on these patches ÷ 20% (`BAN_PRESENCE_FULL`), capped at 1; the higher of the two. Without it, a strong champion the team never plays (KT Rolster and Lee Sin) topped the list.
 - **Open-role share** (`openRoleShare` in [`ai.ts`](../packages/shared/src/ai.ts)): the share of a champion's pro games played in roles the enemy still has to fill (their picks' lanes come from the hidden lane fit). A bot-only champion is 0 once the enemy has its bot laner, a mid/top flex pick counts by how often it plays the open role, and a champion with no role history counts as 1. AI bans (all levels), suggested bans and the "ban these" comfort list (shown as "role filled") all use it, so nobody wastes a ban on a role that's already taken. The Best bans panel lists up to six with a positive swing. Takes a few milliseconds.
 - **Strongest pick** (`strongestPicks` in [`recommend.ts`](../packages/shared/src/recommend.ts)): the same measurement for your own side: add each available champion to your picks (lanes re-fitted) and take the biggest gain in your score lead. It heads Good picks right now ([`panels.ts`](../packages/shared/src/panels.ts)), followed by lane answers to the enemy's latest picks, best partners and comfort picks.
 - **AI trades** ([`trading.ts`](../packages/shared/src/trading.ts)) try all 120 lane arrangements of the AI's five champions and keep the best (own score for Normal, score gap for Hard).

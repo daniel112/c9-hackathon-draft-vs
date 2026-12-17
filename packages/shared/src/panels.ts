@@ -68,14 +68,17 @@ export interface GoodPickTabList {
 
 /**
  * "Good picks right now" split into tabs, so a player can look deeper at one kind of suggestion:
- * Best (biggest gain in draft score), Counters (beat the enemy's picks in lanes you still have open),
+ * Best (biggest gain in draft score), Counters (beat the enemy's picks in every lane you still have open),
  * Synergy (pair well with your picks) and Comfort (your team's most played, for open roles; pro teams only).
  * Entries carry no reason (the tab says it) except Counters, which says whom each one beats.
+ * Every tab holds at most `cap` entries except Counters: it answers every enemy pick in a lane this side can
+ * still fill (their latest pick first, up to 3 each), so it can be longer and the screen scrolls it.
  */
 export function goodPickTabs(idx: StatsIndex, d: DraftState, side: Side, cap = PANEL_CAP): GoodPickTabList[] {
   if (d.teams[side].order.length >= 5) return [];
   const taken = new Set(d.taken);
-  const unique = (es: PanelEntry[]) => es.filter((e, i) => !taken.has(e.champ) && es.findIndex((x) => x.champ === e.champ) === i).slice(0, cap);
+  const distinct = (es: PanelEntry[]) => es.filter((e, i) => !taken.has(e.champ) && es.findIndex((x) => x.champ === e.champ) === i);
+  const unique = (es: PanelEntry[]) => distinct(es).slice(0, cap);
   const tabs: GoodPickTabList[] = [
     {
       tab: "strongest",
@@ -85,8 +88,8 @@ export function goodPickTabs(idx: StatsIndex, d: DraftState, side: Side, cap = P
     {
       tab: "counters",
       label: "Counters",
-      entries: unique(
-        answersTo(idx, d, side, 3, 3).flatMap((g) => g.answers.map((a) => ({ champ: a.champ, reason: `vs ${idx.name(g.enemy)} ${g.lane}`, value: a.label, tone: "good" as const }))),
+      entries: distinct(
+        answersTo(idx, d, side, 3, 5).flatMap((g) => g.answers.map((a) => ({ champ: a.champ, reason: `vs ${idx.name(g.enemy)} ${g.lane}`, value: a.label, tone: "good" as const }))),
       ),
     },
     { tab: "synergy", label: "Synergy", entries: unique(bestPartners(idx, d, side, cap).map((r) => ({ champ: r.champ, reason: "", value: r.label, tone: "good" }))) },
@@ -159,9 +162,9 @@ export function panelEntries(idx: StatsIndex, d: DraftState, side: Side, kind: P
     case "comfort":
       return enemyTeam ? rows(comfortPicks(idx, d, enemyTeam, cap + 4, other(side)), () => "record on it", "even") : [];
     case "strongest":
-      return rows(strongestNow(idx, d, cap + 4), () => "Win rate this patch");
+      return rows(strongestNow(idx, d, cap + 4), () => "Win rate this season");
     case "mostBanned":
-      return rows(mostBanned(idx, d, cap + 4), () => "Ban rate this patch", "even");
+      return rows(mostBanned(idx, d, cap + 4), () => "Ban rate this season", "even");
     case "score":
       return [];
   }

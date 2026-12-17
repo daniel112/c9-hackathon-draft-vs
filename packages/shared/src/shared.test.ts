@@ -8,6 +8,9 @@ import {
   isDraftDone,
   newDraft,
   scoreDraft,
+  latestSeason,
+  patchLabel,
+  seasonIndex,
   simulateGame,
   smooth,
   type StatsFile,
@@ -44,6 +47,18 @@ describe("StatsIndex", () => {
   it("weights the target patch fully and earlier patches less", () => {
     expect(idx.weights.get("15.2")).toBe(1);
     expect(idx.weights.get("15.1")).toBeCloseTo(0.6);
+  });
+  it("scores a draft on the whole latest season, every patch counting fully", () => {
+    const stats: StatsFile = {
+      ...fixture,
+      patches: ["15.1", "15.2", "16.1", "16.2", "16.3"],
+      gamesByPatch: { "15.1": 50, "15.2": 50, "16.1": 10, "16.2": 20, "16.3": 5 },
+    };
+    expect(latestSeason(stats)).toEqual({ season: "16", id: "16.x", label: "2026 season", patches: ["16.1", "16.2", "16.3"], games: 35 });
+    const season = seasonIndex(stats);
+    expect([...season.weights]).toEqual([["16.3", 1], ["16.2", 1], ["16.1", 1]]);
+    expect(patchLabel("16.x")).toBe("2026 season");
+    expect(patchLabel("15.8")).toBe("Patch 15.8");
   });
   it("matchups are symmetric", () => {
     const ab = idx.laneMatchup("top", "c0", "c5").wr;

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { ChampionInfo } from "@draft-vs/shared";
+import { patchLabel, type ChampionInfo } from "@draft-vs/shared";
 import { ArrowLeft } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -69,7 +69,7 @@ export function Leaderboard(props: { onBack: () => void; champions: ChampionInfo
                 <TableHead className="section-heading text-right">Draft score</TableHead>
                 <TableHead className="section-heading">Result</TableHead>
                 <TableHead className="section-heading">Mode</TableHead>
-                <TableHead className="section-heading">Patch</TableHead>
+                <TableHead className="section-heading">Season</TableHead>
                 <TableHead className="section-heading">Champions</TableHead>
               </TableRow>
             </TableHeader>
@@ -101,7 +101,7 @@ export function Leaderboard(props: { onBack: () => void; champions: ChampionInfo
                     <Badge variant="secondary" className={cn("h-6 rounded-none text-sm", r.won && "bg-foreground text-background")}>{r.won ? "Won" : "Lost"}</Badge>
                   </TableCell>
                   <TableCell>{helpLevelLabel(r.mode)}</TableCell>
-                  <TableCell className="tabular-nums">{r.patch}</TableCell>
+                  <TableCell className="tabular-nums">{patchLabel(r.patch)}</TableCell>
                   <TableCell>
                     <Tooltip>
                       <TooltipTrigger asChild>

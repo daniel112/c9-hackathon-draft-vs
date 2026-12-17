@@ -164,7 +164,7 @@ describe("panelEntries", () => {
   });
   it("Solo queue versions work without teams", () => {
     const d = newDraft("15.1", "blue");
-    expect(panelEntries(idx, d, "blue", "strongest").every((e) => e.reason === "Win rate this patch")).toBe(true);
+    expect(panelEntries(idx, d, "blue", "strongest").every((e) => e.reason === "Win rate this season")).toBe(true);
     expect(panelEntries(idx, d, "blue", "struggles")).toEqual([]);
   });
 });
@@ -187,17 +187,76 @@ describe("answersTo", () => {
       laneMatchups: [{ lane: "top", a: "gnar", b: "jayce", patch: "15.1", games: 20, aWins: 4 }],
       synergy: [],
     };
-    const blended = new StatsIndex(stats, "15.1").withSoloqLanes(soloq);
+    const blended = new StatsIndex(stats, "15.1").withSoloq(soloq);
     // 20 solo queue games count as 10: (8 + 15) / (10 + 30).
     expect(blended.laneMatchup("top", "jayce", "gnar")).toEqual({ wr: 23 / 40, games: 10 });
     expect(blended.counterRoleGames("jayce", "top")).toBe(40);
     // Applying it twice doesn't double count; the pro-only index is untouched.
-    expect(blended.withSoloqLanes(soloq).laneMatchup("top", "jayce", "gnar").games).toBe(10);
+    expect(blended.withSoloq(soloq).laneMatchup("top", "jayce", "gnar").games).toBe(10);
     expect(idx.laneMatchup("top", "jayce", "gnar").games).toBe(0);
     // The draft score's lane part follows the blended numbers.
     expect(blended.roleGames("jayce", "top")).toBe(20);
     const answers = answersTo(blended, withPicks({ bot: "jinx" }, { top: "gnar" }), "blue", 3)[0]!.answers.map((a) => a.champ);
     expect(answers).toEqual(["aatrox", "jayce"]);
+  });
+});
+
+describe("solo queue fills in for champions pros barely play", () => {
+  // Made up: Yone has no pro games at all, 60 solo queue games mid (36 wins); Jayce has solo queue games too.
+  const soloq: StatsFile = {
+    ...stats,
+    champions: [...stats.champions, { id: "riot-777", name: "Yone" }],
+    champLane: [
+      { champ: "riot-777", patch: "16.24", lane: "mid", games: 60, wins: 36 },
+      { champ: "riot-777", patch: "16.24", lane: "top", games: 2, wins: 1 },
+      { champ: "jayce", patch: "16.24", lane: "top", games: 400, wins: 300 },
+    ],
+    laneMatchups: [],
+    synergy: [],
+  };
+  const blended = new StatsIndex(stats, "15.1").withSoloq(soloq);
+
+  it("lists every champion with solo queue games, after the pro ones", () => {
+    expect(idx.pool()).not.toContain("riot-777");
+    const pool = blended.pool();
+    expect(pool).toContain("riot-777");
+    expect(pool.at(-1)).toBe("riot-777");
+    expect([...pool.slice(0, -1)].sort()).toEqual([...idx.pool()].sort());
+    expect(blended.name("riot-777")).toBe("Yone");
+    expect(blended.fewProGames("riot-777")).toBe(true);
+    expect(blended.fewProGames("jayce")).toBe(false);
+  });
+
+  it("counts a solo queue champion the pro file has under another id as the pro one", () => {
+    const named: StatsFile = {
+      ...soloq,
+      champions: [...stats.champions, { id: "riot-150", name: "Gnar" }],
+      champLane: [{ champ: "riot-150", patch: "16.24", lane: "top", games: 20, wins: 10 }],
+      laneMatchups: [{ lane: "top", a: "jayce", b: "riot-150", patch: "16.24", games: 10, aWins: 7 }],
+    };
+    const b = new StatsIndex(stats, "15.1").withSoloq(named);
+    expect(b.pool()).not.toContain("riot-150");
+    expect(b.soloqGames("gnar", "top")).toBe(10);
+    // Jayce won 7 of 10 against it: Gnar's side of the pair has 3 wins, at half weight.
+    expect(b.laneMatchup("top", "gnar", "jayce").games).toBe(idx.laneMatchup("top", "gnar", "jayce").games + 5);
+  });
+
+  it("takes roles from solo queue only when pro games are few", () => {
+    // 60 games count as 30, so Yone plays mid (and 2 games are too few to make top a role).
+    expect(blended.roleGames("riot-777", "mid")).toBe(30);
+    expect(blended.mainRole("riot-777")?.lane).toBe("mid");
+    // Jayce has enough pro games: his roles stay pro-only.
+    expect(blended.roleGames("jayce", "top")).toBe(idx.roleGames("jayce", "top"));
+  });
+
+  it("uses the solo queue win rate, at half weight, where 50% used to be", () => {
+    // No pro games: the solo queue rate pulled toward 50%: 31 games count as (18.5 + 50) / (31 + 100).
+    expect(blended.winRate("riot-777")).toBeCloseTo((18.5 + 50) / 131, 6);
+    expect(idx.winRate("riot-777")).toBe(0.5);
+    // Pro numbers still lead: Jayce's 75% in solo queue moves him only a little.
+    const pro = idx.winRate("jayce", "top");
+    expect(blended.winRate("jayce", "top")).toBeGreaterThan(pro);
+    expect(blended.winRate("jayce", "top") - pro).toBeLessThan(0.1);
   });
 });
 
@@ -224,6 +283,32 @@ describe("goodPickTabs", () => {
     expect(synergyOf(withPicks({ bot: "jinx", support: "poppy" }))).toContain("nami");
   });
 
+  it("Counters answers every enemy pick in a lane still open, not just the latest, and isn't cut to the cap", () => {
+    // Made up: two champions per lane that each beat the enemy's pick there 9 times in 10.
+    const extra = [
+      ["m1", "mid", "ahri"], ["m2", "mid", "ahri"], ["b1", "bot", "jinx"], ["b2", "bot", "jinx"], ["s1", "support", "leona"], ["s2", "support", "leona"],
+    ] as const;
+    const many: StatsFile = {
+      ...stats,
+      champions: [...stats.champions, ...extra.map(([id]) => ({ id, name: id.toUpperCase() }))],
+      champLane: [...stats.champLane, ...extra.map(([champ, lane]) => ({ champ, patch: "15.1", lane, games: 20, wins: 10 }))],
+      laneMatchups: [
+        ...stats.laneMatchups,
+        { lane: "top", a: "gnar", b: "jayce", patch: "15.1", games: 10, aWins: 1 },
+        ...extra.map(([champ, lane, foe]) => (champ < foe ? { lane, a: champ, b: foe, patch: "15.1", games: 10, aWins: 9 } : { lane, a: foe, b: champ, patch: "15.1", games: 10, aWins: 1 })),
+      ],
+    };
+    const midx = new StatsIndex(many, "15.1");
+    const counters = (d: DraftState) => goodPickTabs(midx, d, "blue").find((t) => t.tab === "counters")!.entries;
+    const all = counters(withPicks({}, { top: "gnar", mid: "ahri", bot: "jinx", support: "leona" }));
+    expect(champsOf(all).sort()).toEqual(["aatrox", "b1", "b2", "jayce", "m1", "m2", "s1", "s2"]);
+    expect(all.length).toBeGreaterThan(PANEL_CAP);
+    // Their latest pick comes first.
+    expect(all[0]?.reason).toBe("vs Leona support");
+    // A lane this side has filled drops out.
+    expect(champsOf(counters(withPicks({ mid: "m1" }, { top: "gnar", mid: "ahri", bot: "jinx", support: "leona" })))).not.toContain("m2");
+  });
+
   it("splits Good picks into Best, Counters, Synergy and Comfort, with a reason only on Counters", () => {
     const tabs = goodPickTabs(idx, withPicks({ bot: "jinx" }, { top: "gnar" }), "blue");
     expect(tabs.map((t) => t.label)).toEqual(["Best", "Counters", "Synergy", "Comfort"]);
@@ -234,7 +319,7 @@ describe("goodPickTabs", () => {
     for (const t of tabs) {
       if (t.tab !== "counters") for (const e of t.entries) expect(e.reason).toBe("");
       expect(champsOf(t.entries)).not.toContain("jinx");
-      expect(t.entries.length).toBeLessThanOrEqual(PANEL_CAP);
+      if (t.tab !== "counters") expect(t.entries.length).toBeLessThanOrEqual(PANEL_CAP);
     }
   });
 

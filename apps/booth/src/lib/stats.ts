@@ -86,5 +86,3 @@ async function loadSoloq(): Promise<{ soloq: StatsFile; origin: SoloqOrigin } | 
   }
 }
 
-/** Patches with enough games to be fun (random patch per run). */
-export const playablePatches = (s: StatsFile, minGames = 30) => s.patches.filter((p) => (s.gamesByPatch[p] ?? 0) >= minGames);

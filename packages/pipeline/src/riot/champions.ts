@@ -64,8 +64,11 @@ export function loadGridChampions(dataDir: string, statsFile: string): Map<strin
     const rows = parse(readFileSync(csv), { columns: true, skip_empty_lines: true }) as Record<string, string>[];
     for (const r of rows) if (r.title === "lol") out.set(normalizeName(r.name!), { id: r.character_id!, name: r.name! });
   }
-  if (!out.size && existsSync(statsFile)) {
-    for (const c of (JSON.parse(readFileSync(statsFile, "utf8")) as StatsFile).champions) out.set(normalizeName(c.name), c);
+  // characters.csv misses a few champions the event files have (Graves), so stats.json fills the gaps.
+  if (existsSync(statsFile)) {
+    for (const c of (JSON.parse(readFileSync(statsFile, "utf8")) as StatsFile).champions) {
+      if (!out.has(normalizeName(c.name))) out.set(normalizeName(c.name), c);
+    }
   }
   return out;
 }

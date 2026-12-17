@@ -31,6 +31,8 @@ export interface Banner {
   /** pro games across all patches; under LOW_DATA_GAMES the numbers are rough */
   games: number;
   lowData: boolean;
+  /** Whether solo queue games fill in its numbers (`StatsIndex.withSoloq`). */
+  soloq: boolean;
   tiles: BannerTile[];
 }
 
@@ -61,7 +63,7 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 /** Everything the banner shows for one hovered champion. */
 export function championBanner(idx: StatsIndex, draft: DraftState, champ: ChampId, o: BannerOptions): Banner {
   // All patches, like the win rate's fallback and the team record: the recent window alone is often thin.
-  const games = LANES.reduce((n, l) => n + idx.roleGames(champ, l), 0);
+  const games = idx.proGames(champ);
   const tiles: BannerTile[] = [winRateTile(idx, champ)];
   if (o.enemyTeam) tiles.push(o.ban ? teamTile(idx, champ, o.enemyTeam) : enemyTeamTile(idx, champ, o.enemyTeam));
   else if (o.team) tiles.push(teamTile(idx, champ, o.team));
@@ -75,14 +77,17 @@ export function championBanner(idx: StatsIndex, draft: DraftState, champ: ChampI
     banRate: idx.banRate(champ),
     games,
     lowData: games < LOW_DATA_GAMES,
+    soloq: idx.soloqGames(champ) > 0,
     tiles,
   };
 }
 
 export function winRateTile(idx: StatsIndex, champ: ChampId): BannerTile {
-  if (idx.games(champ) <= 0) return { key: "winRate", label: "Pro win rate · no games" };
   const wr = idx.winRate(champ);
-  return { key: "winRate", value: pct(wr), label: "Pro win rate", tone: toneOf(wr) };
+  if (idx.games(champ) > 0) return { key: "winRate", value: pct(wr), label: "Pro win rate", tone: toneOf(wr) };
+  // No pro picks on these patches: older pro games and solo queue (`withSoloq`) still give a rate.
+  if (idx.proGames(champ) > 0 || idx.soloqGames(champ) > 0) return { key: "winRate", value: pct(wr), label: "Win rate · few pro games", tone: toneOf(wr) };
+  return { key: "winRate", label: "Pro win rate · no games" };
 }
 
 /**

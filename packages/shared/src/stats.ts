@@ -33,8 +33,14 @@ interface Agg {
   wins: number;
 }
 
-/** How much one solo queue game counts in lane matchups, against one pro game (owner's call, 2026-12-15). */
-export const SOLOQ_LANE_WEIGHT = 0.5;
+/**
+ * How much one solo queue game counts against one pro game (owner's call, 2026-12-15): in lane matchups, in the
+ * champion win rate's fallback, and in the roles of champions pros barely play (`withSoloq`).
+ */
+export const SOLOQ_WEIGHT = 0.5;
+
+/** Below this many pro games (all patches), a champion's roles also count its solo queue games. */
+export const ROLE_FALLBACK_GAMES = 10;
 
 export const smooth = (wins: number, games: number, k: number) => (wins + 0.5 * k) / (games + k);
 
@@ -59,8 +65,11 @@ export class StatsIndex {
   private champLaneAll = new Map<string, Agg>(); // all patches, for "is this their role"
   private matchups = new Map<string, Agg>(); // `${lane}|${a}|${b}` with a<b, wins for a
   private synergy = new Map<string, Agg>();
-  /** Lane games per champion plus solo queue ones at `SOLOQ_LANE_WEIGHT`, for counters only (`withSoloqLanes`). */
+  /** Lane games per champion plus solo queue ones at `SOLOQ_WEIGHT`, for counters only (`withSoloq`). */
   private counterLanes?: Map<string, Agg>;
+  /** Solo queue lane games per champion at `SOLOQ_WEIGHT`, all its patches (`withSoloq`). */
+  private soloqLanes = new Map<string, Agg>();
+  private soloqWr = new Map<ChampId, number>();
   private draft = new Map<ChampId, { bans: number; firstPicks: number }>();
   private windowGames = 0;
   private teamChamps = new Map<string, TeamChampRow>(); // `${team}|${champ}`
@@ -144,7 +153,10 @@ export class StatsIndex {
         allW += all.wins;
       }
     }
-    const prior = smooth(allW, allG, this.opts.priorK);
+    // Three levels: the patch window, pulled toward the champion's all-patch pro rate, pulled toward its solo
+    // queue rate (`withSoloq`; itself pulled toward 50%), so solo queue only shows where pro games are few.
+    const base = lane ? this.soloqLaneWr(champ, lane) : (this.soloqWr.get(champ) ?? 0.5);
+    const prior = (allW + base * this.opts.priorK) / (allG + this.opts.priorK);
     const k = this.opts.smoothingK;
     return (wn + prior * k) / (g + k);
   }
@@ -168,18 +180,62 @@ export class StatsIndex {
   }
 
   /**
-   * Blend solo queue games into lane matchups (`laneMatchup`: draft score, AI, hover line, counters) and into the
-   * counters' "plays this lane" check (`counterRoleGames`). Each solo queue game counts as `weight` of a pro game,
-   * all its patches alike. Call once, right after building the index.
+   * Blend in solo queue games, each counting as `weight` of a pro game, all its patches alike:
+   * - lane matchups (`laneMatchup`: draft score, AI, hover line, counters) and the counters' "plays this lane"
+   *   check (`counterRoleGames`);
+   * - the champion win rate's last fallback (`winRate`): the solo queue rate replaces 50% under the pro numbers;
+   * - the roles of champions with under `ROLE_FALLBACK_GAMES` pro games (`roleGames`);
+   * - the pool: every champion with solo queue games can be drafted (`pool`), named from the solo queue file.
+   * Call once, right after building the index.
    */
-  withSoloqLanes(soloq: StatsFile | undefined, weight = SOLOQ_LANE_WEIGHT): this {
+  withSoloq(soloq: StatsFile | undefined, weight = SOLOQ_WEIGHT): this {
     if (!soloq || this.counterLanes) return this;
-    for (const r of soloq.laneMatchups) add(this.matchups, `${r.lane}|${r.a}|${r.b}`, r.games * weight, r.aWins * weight);
+    // A champion the solo queue file couldn't match to a pro id (`riot-{key}`) but the pro file has by name is
+    // the same champion: count it under the pro id, so it isn't listed twice.
+    const byName = new Map([...this.names].map(([id, n]) => [n.toLowerCase(), id]));
+    const ids = new Map<ChampId, ChampId>();
+    for (const c of soloq.champions) {
+      const pro = byName.get(c.name.toLowerCase());
+      if (pro && pro !== c.id && !this.names.has(c.id)) ids.set(c.id, pro);
+    }
+    const id = (c: ChampId) => ids.get(c) ?? c;
+    for (const r of soloq.laneMatchups) {
+      const [a, b] = [id(r.a), id(r.b)];
+      const [x, xWins] = a < b ? [`${a}|${b}`, r.aWins] : [`${b}|${a}`, r.games - r.aWins];
+      add(this.matchups, `${r.lane}|${x}`, r.games * weight, xWins * weight);
+    }
+    for (const r of soloq.champLane) add(this.soloqLanes, `${id(r.champ)}|${r.lane}`, r.games * weight, r.wins * weight);
     const l = new Map<string, Agg>();
     for (const [k, v] of this.champLaneAll) l.set(k, { ...v });
-    for (const r of soloq.champLane) add(l, `${r.champ}|${r.lane}`, r.games * weight, r.wins * weight);
+    for (const [k, v] of this.soloqLanes) add(l, k, v.games, v.wins);
     this.counterLanes = l;
+    for (const c of soloq.champions) {
+      if (ids.has(c.id)) continue;
+      if (!this.names.has(c.id)) this.names.set(c.id, c.name);
+      const t = LANES.reduce((a, ln) => {
+        const v = this.soloqLanes.get(`${c.id}|${ln}`);
+        return v ? { games: a.games + v.games, wins: a.wins + v.wins } : a;
+      }, { games: 0, wins: 0 });
+      if (t.games) this.soloqWr.set(c.id, smooth(t.wins, t.games, this.opts.priorK));
+    }
     return this;
+  }
+
+  /** Solo queue win rate in a lane, pulled toward 50% (50% without `withSoloq`). */
+  private soloqLaneWr(champ: ChampId, lane: Lane): number {
+    const v = this.soloqLanes.get(`${champ}|${lane}`);
+    return v ? smooth(v.wins, v.games, this.opts.priorK) : 0.5;
+  }
+
+  /** Weighted solo queue games (`withSoloq`), optionally in one lane. */
+  soloqGames(champ: ChampId, lane?: Lane): number {
+    const lanes: readonly Lane[] = lane ? [lane] : LANES;
+    return lanes.reduce((s, l) => s + (this.soloqLanes.get(`${champ}|${l}`)?.games ?? 0), 0);
+  }
+
+  /** Pro games across all patches, any lane. */
+  proGames(champ: ChampId): number {
+    return LANES.reduce((s, l) => s + (this.champLaneAll.get(`${champ}|${l}`)?.games ?? 0), 0);
   }
 
   /** `roleGames` for counter picks, with solo queue games when `withSoloqLanes` was given them. */
@@ -233,9 +289,13 @@ export class StatsIndex {
     return smooth(r.vsWins, r.vsGames, this.opts.teamSmoothingK);
   }
 
-  /** Games this champion has in a lane across all patches (role familiarity). */
+  /**
+   * Games this champion has in a lane across all patches (role familiarity). Pro games; for a champion with under
+   * `ROLE_FALLBACK_GAMES` of them, plus its weighted solo queue games (`withSoloq`), so it still has real roles.
+   */
   roleGames(champ: ChampId, lane: Lane): number {
-    return this.champLaneAll.get(`${champ}|${lane}`)?.games ?? 0;
+    const pro = this.champLaneAll.get(`${champ}|${lane}`)?.games ?? 0;
+    return this.proGames(champ) < ROLE_FALLBACK_GAMES ? pro + this.soloqGames(champ, lane) : pro;
   }
 
   /**
@@ -271,11 +331,69 @@ export class StatsIndex {
     return best;
   }
 
-  /** Champions with pro games in the window, most played first. */
+  /**
+   * Champions that can be drafted, most played first: those with pro picks or bans in the window, then (with
+   * `withSoloq`) every other champion with solo queue games, by those.
+   */
   pool(): ChampId[] {
-    return this.stats.champions
-      .map((c) => c.id)
-      .filter((c) => this.games(c) > 0 || (this.draft.get(c)?.bans ?? 0) > 0)
-      .sort((x, y) => this.games(y) - this.games(x));
+    const inWindow = (c: ChampId) => this.games(c) > 0 || (this.draft.get(c)?.bans ?? 0) > 0;
+    return [...this.names.keys()]
+      .filter((c) => inWindow(c) || this.soloqGames(c) > 0)
+      .sort((x, y) => this.games(y) - this.games(x) || this.soloqGames(y) - this.soloqGames(x));
   }
+
+  /** Whether the champion has no pro picks in the patch window (its numbers lean on older or solo queue games). */
+  fewProGames(champ: ChampId): boolean {
+    return this.games(champ) < 1;
+  }
+}
+
+/** The season a patch belongs to: its major version ("16.17" → "16"). */
+export const seasonOf = (patch: string) => patch.split(".")[0] ?? patch;
+
+/** Riot numbers patches by year since 2025 (15.x = 2025, 16.x = 2026). */
+export const seasonYear = (season: string) => 2010 + Number(season);
+
+export interface Season {
+  /** major version, e.g. "16" */
+  season: string;
+  /** what a draft and a leaderboard row record as their patch, e.g. "16.x" */
+  id: string;
+  /** player-facing name, e.g. "2026 season" */
+  label: string;
+  /** the season's patches, oldest → newest */
+  patches: string[];
+  games: number;
+}
+
+/** The newest season in a stats file. Every draft is scored on it (owner's call, 2026-12-17: no random patch). */
+export function latestSeason(stats: StatsFile): Season {
+  const last = stats.patches.at(-1);
+  if (!last) throw new Error("stats file has no patches");
+  const season = seasonOf(last);
+  const patches = stats.patches.filter((p) => seasonOf(p) === season);
+  const year = seasonYear(season);
+  return {
+    season,
+    id: `${season}.x`,
+    label: Number.isFinite(year) ? `${year} season` : `Season ${season}`,
+    patches,
+    games: patches.reduce((n, p) => n + (stats.gamesByPatch[p] ?? 0), 0),
+  };
+}
+
+/** "2026 season" for a season id ("16.x"); "Patch 15.8" for a single patch (leaderboard rows from the random-patch days). */
+export const patchLabel = (patch: string) => {
+  if (!patch.endsWith(".x")) return `Patch ${patch}`;
+  const year = seasonYear(seasonOf(patch));
+  return Number.isFinite(year) ? `${year} season` : `Season ${seasonOf(patch)}`;
+};
+
+/**
+ * The index every draft uses: the whole latest season, each of its patches counting fully. Earlier seasons
+ * still feed the all-patch baseline, team records and roles, and matchups and synergy at `pairOutsideWindowWeight`.
+ */
+export function seasonIndex(stats: StatsFile, opts: StatsOptions = DEFAULT_STATS_OPTIONS): StatsIndex {
+  const { patches } = latestSeason(stats);
+  return new StatsIndex(stats, patches.at(-1)!, { ...opts, patchWindow: patches.length - 1, patchDecay: 1 });
 }
