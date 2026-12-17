@@ -108,8 +108,12 @@ function statsJson(): Plugin {
   };
 }
 
+/** The build's version: the root package.json's (bump it for each release; the Data panel shows it). */
+const VERSION = (JSON.parse(readFileSync(fileURLToPath(new URL("../../package.json", import.meta.url)), "utf8")) as { version?: string }).version ?? "dev";
+
 export default defineConfig({
   plugins: [react(), tailwindcss(), statsJson()],
+  define: { __APP_VERSION__: JSON.stringify(VERSION) },
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   // One .env at the repo root. Only VITE_* variables reach the browser (RIOT_API_KEY never does).
   envDir: fileURLToPath(new URL("../..", import.meta.url)),

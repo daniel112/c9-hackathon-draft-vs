@@ -47,7 +47,8 @@ export function DataInfo(props: { stats: LoadedStats; source?: DataSource }) {
         <DialogHeader>
           <DialogTitle className="text-xl">Where the numbers come from</DialogTitle>
           <DialogDescription>
-            Every score in Draft VS is built from real League games.{SOLOQ_ENABLED && " Pick the data on the start screen."}
+            Every score in Draft VS is built from real League games.{SOLOQ_ENABLED && " Pick the data on the start screen."}{" "}
+            <span className="whitespace-nowrap tabular-nums">Draft VS v{__APP_VERSION__}.</span>
           </DialogDescription>
         </DialogHeader>
 

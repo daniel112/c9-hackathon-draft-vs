@@ -57,6 +57,7 @@ npm run dev          # booth app at http://localhost:5173
 npm run build && npm run preview   # production build, what the booth runs
 npm test             # Vitest (shared logic)
 npm run typecheck
+sh scripts/deploy-cloud-run.sh   # release: bump "version" in the root package.json first (shown in the Data panel, tags the image), commit, tag vX.Y.Z, push, then deploy and add a GitHub release
 npm run team-logos   # download missing pro team logos from Leaguepedia into team-logos/ (committed)
 npm run icons        # download missing champion icons into generated/icons (also runs at the end of `npm run stats`)
 npm run check-data   # fails if any data file or .env is tracked or staged

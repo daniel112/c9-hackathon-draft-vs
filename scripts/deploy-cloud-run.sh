@@ -14,9 +14,11 @@ SERVICE="${SERVICE:-$(basename "$PWD")}"
 PROJECT="${GCP_PROJECT:-c9-hackathon}"
 REGION="${GCP_REGION:-us-central1}"
 REPO=web
-IMAGE="$REGION-docker.pkg.dev/$PROJECT/$REPO/$SERVICE:$(date +%Y%m%d-%H%M%S)"
+# The image is tagged with the release version (package.json) and the build time, e.g. draft-vs:v1.1.0-20261217-113000.
+VERSION="$(node -p "require('./package.json').version")"
+IMAGE="$REGION-docker.pkg.dev/$PROJECT/$REPO/$SERVICE:v$VERSION-$(date +%Y%m%d-%H%M%S)"
 
-echo "Deploying $SERVICE to Cloud Run in $PROJECT ($REGION)"
+echo "Deploying $SERVICE v$VERSION to Cloud Run in $PROJECT ($REGION)"
 gcloud services enable run.googleapis.com artifactregistry.googleapis.com --project "$PROJECT"
 
 gcloud artifacts repositories describe "$REPO" --location "$REGION" --project "$PROJECT" >/dev/null 2>&1 ||

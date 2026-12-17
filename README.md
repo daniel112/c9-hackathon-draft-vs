@@ -78,6 +78,7 @@ sh scripts/deploy-cloud-run.sh
 
 The script passes `VITE_SOLOQ_URL=https://c9-hackathon-data.web.app/soloq/` (the published solo queue stats for lane matchups) unless you give your own `--build-arg VITE_SOLOQ_URL=…` or set `VITE_SOLOQ_URL`.
 
+- **Versions:** the release version is `version` in the root `package.json`. The build shows it in the Data panel ("Draft VS v1.1.0") and the deploy script tags the image with it (`draft-vs:v1.1.0-<build time>`). For a release: bump the version, commit, tag `vX.Y.Z`, push, deploy, and add a GitHub release.
 - Needs `gcloud` (signed in), Docker, and billing on the GCP project. Settings: `GCP_PROJECT` (default `c9-hackathon`), `GCP_REGION` (`us-central1`), `SERVICE` (`draft-vs`). Arguments after the script name go to `docker build`.
 - The service is public (unauthenticated requests allowed). The script prints the URL at the end.
 - The solo queue data site stays on Firebase Hosting and stays public: it's Riot API data, not GRID data.
