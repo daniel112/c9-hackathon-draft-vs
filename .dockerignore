@@ -19,6 +19,7 @@ generated/*
 !generated/stats.json
 !generated/positions.json
 !generated/icons/
+!generated/stats-soloq-*.json
 stl-hackathon-2026-grid-starter
 *.zst
 *.jsonl

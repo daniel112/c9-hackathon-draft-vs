@@ -1,6 +1,8 @@
 # Draft VS
 
-A League of Legends draft mini game for the Sky's The Limit 2026 hackathon booth. Draft against an AI or a friend. Each draft is scored using real pro-match win rates, matchups and synergies, then a short simulated game plays out. The leaderboard is stored on the booth machine and works with no Wi-Fi.
+A League of Legends draft mini game for the Sky's The Limit 2026 hackathon booth. Draft against an AI or a friend. Each draft is scored using real pro-match win rates, matchups and synergies, then a short simulated game plays out. The leaderboard is stored in the browser on the machine you play on, and the booth build runs with no Wi-Fi.
+
+Play the hosted build at https://draft-vs-224867409225.us-central1.run.app (this one needs a connection, see [Offline](#offline)).
 
 ## Setup
 
@@ -49,11 +51,46 @@ Champion icons and splash art (for the draft banners) are Riot's official art fr
 
 ## Booth mode
 
-```bash
-npm run build && npm run preview   # http://localhost:4173, fully offline
-```
+Runs the game on one laptop with no internet. Do steps 1–3 while online, then the laptop can go offline.
 
-Open it full-screen in a kiosk browser. Shift-click the "Leaderboard" title to export the board as CSV or reset it.
+1. **Install** (needs internet once):
+
+   ```bash
+   npm install
+   ```
+
+2. **Get the latest solo queue stats.** `generated/stats-soloq-na1.json` is committed, so pulling the repo is enough:
+
+   ```bash
+   git pull
+   ```
+
+   After a new crawl, whoever ran it rebuilds the file with `npm run stats-soloq -- --region na` and commits it (see [Solo queue data](#solo-queue-data-optional-riot-api)).
+
+3. **Build.** This copies the stats, icons, splash art, logos and fonts into `apps/booth/dist/`. Build again after pulling new code or refreshing the stats; nothing changes until you do.
+
+   ```bash
+   npm run build
+   ```
+
+4. **Run it** (works offline). Keep this terminal open while the booth runs:
+
+   ```bash
+   npm run preview   # http://localhost:4173
+   ```
+
+5. **Open http://localhost:4173 full-screen** in a kiosk browser.
+
+- **Leaderboard:** stored in that browser on that laptop. Clearing the browser's data or switching browsers starts an empty board. Shift-click the "Leaderboard" title to export it as CSV or reset it.
+- **Check it's offline-ready:** turn off Wi-Fi, reload http://localhost:4173 and play a draft through to the result screen.
+
+### Offline
+
+The booth works with no internet because the laptop serves the app to itself: the stats, icons, splash art, logos and fonts are all in the build, and nothing is fetched from another site except the optional solo queue stats (below).
+
+- **Solo queue stats when offline:** with `VITE_SOLOQ_URL` set, the app tries the published copy, then falls back to the one in the build (the committed `generated/stats-soloq-na1.json`). With neither, drafts use pro games only.
+- **The hosted site is not an offline app.** There is no service worker, so the browser doesn't keep a copy: a reload or a new visit with no connection fails. A tab that is already open keeps its stats in memory, but champion art it hasn't shown yet and the minimap data for the result screen are fetched later and won't load.
+- `vite-plugin-pwa` and `workbox-window` are listed in `apps/booth/package.json` but not wired into `vite.config.ts`. Wiring them in (precaching the build) is what would make the hosted site work offline after one visit.
 
 ### Docker
 
@@ -65,8 +102,8 @@ docker run --rm -p 8080:80 draft-vs      # http://localhost:8080
 ```
 
 - Rebuild the image after `npm run stats` to pick up new numbers.
-- Pro draft lane matchups also count Diamond+ solo queue games (half weight), and solo queue fills in for champions pros barely play (so every champion is draftable), read from the published data site: pass `--build-arg VITE_SOLOQ_URL=https://<project>-data.web.app/soloq/` (and optionally `VITE_SOLOQ_REGION`). Without it, everything uses pro games only and only the champions pros played this season are listed. After a new crawl, `npm run stats-soloq` and `npm run publish-soloq` update the live app without a redeploy. `.env` is never copied into the image.
-- The site is open, with no password. It serves only the aggregated stats committed to the repo (`stats.json`, `positions.json`), never raw GRID data.
+- Pro draft lane matchups also count Diamond+ solo queue games (half weight), and solo queue fills in for champions pros barely play (so every champion is draftable), read from the published data site: pass `--build-arg VITE_SOLOQ_URL=https://<project>-data.web.app/soloq/` (and optionally `VITE_SOLOQ_REGION`). Without it, or when the data site can't be reached, the image uses the committed `generated/stats-soloq-na1.json` that is built into it. After a new crawl, `npm run stats-soloq` and `npm run publish-soloq` update the live app without a redeploy. `.env` is never copied into the image.
+- The site is open, with no password. It serves only the aggregated stats committed to the repo (`stats.json`, `positions.json`, `stats-soloq-na1.json`), never raw GRID data.
 
 ### Deploying (Cloud Run)
 
@@ -78,7 +115,7 @@ sh scripts/deploy-cloud-run.sh
 
 The script passes `VITE_SOLOQ_URL=https://c9-hackathon-data.web.app/soloq/` (the published solo queue stats for lane matchups) unless you give your own `--build-arg VITE_SOLOQ_URL=…` or set `VITE_SOLOQ_URL`.
 
-- **Versions:** the release version is `version` in the root `package.json`. The build shows it in the home page footer and the Data panel ("Draft VS v1.1.0") and the deploy script tags the image with it (`draft-vs:v1.1.0-<build time>`). For a release: bump the version, commit, tag `vX.Y.Z`, push, deploy, and add a GitHub release.
+- **Versions:** the release version is `version` in the root `package.json`. The build shows it in the home page footer and the Data panel ("Draft VS v1.1.1") and the deploy script tags the image with it (`draft-vs:v1.1.1-<build time>`). For a release: bump the version, commit, tag `vX.Y.Z`, push, deploy, and add a GitHub release.
 - Needs `gcloud` (signed in), Docker, and billing on the GCP project. Settings: `GCP_PROJECT` (default `c9-hackathon`), `GCP_REGION` (`us-central1`), `SERVICE` (`draft-vs`). Arguments after the script name go to `docker build`.
 - The service is public (unauthenticated requests allowed). The script prints the URL at the end.
 - The solo queue data site stays on Firebase Hosting and stays public: it's Riot API data, not GRID data.
@@ -87,7 +124,7 @@ The UI uses [shadcn/ui](https://ui.shadcn.com) with the Cloud9 colours (C9 Blue 
 
 ## Solo queue data (optional, Riot API)
 
-> **Switched off in the game for now.** `SOLOQ_ENABLED = false` in `apps/booth/src/lib/stats.ts` stops the app loading these stats and hides the Solo queue choice, leaderboard tab and Data panel section; every game is Pro draft. The crawler, stats and publishing below are untouched; set it back to `true` to bring it back.
+> **Switched off in the game for now.** `SOLOQ_ENABLED = false` in `apps/booth/src/lib/stats.ts` hides the Solo queue choice, leaderboard tab and Data panel section; every game is Pro draft. The stats are still loaded when available, because Pro draft uses them for lane matchups and to fill in champions pros barely play. The crawler, stats and publishing below are untouched; set it back to `true` to bring it back.
 
 A second dataset: ranked solo queue games played by **Diamond+** players, crawled from the Riot API.
 
@@ -101,9 +138,11 @@ npm run crawl-soloq -- --region euw --max-matches 5000
 npm run stats-soloq -- --region euw                  # → generated/stats-soloq-euw1.json
 ```
 
+Commit the rebuilt `generated/stats-soloq-{platform}.json` (aggregated counts only, so it's allowed; `npm run check-data` passes it). The crawl in `generated/soloq/` stays local.
+
 Run `npm run crawl-soloq -- --help` for all options. Crawls can be stopped and resumed at any time. With a development key expect about 2,000 matches an hour.
 
-Players choose **Pro draft** or **Solo queue draft** on the start screen. The app reads `generated/stats-soloq-na1.json` (set `SOLOQ_PLATFORM=euw1` and so on when running `npm run dev` or `npm run build` to use another region). Without it, the Solo queue option is greyed out. See [docs/data.md](docs/data.md#source-2-riot-api-ranked-solo-queue-diamond).
+With Solo queue mode switched on, players choose **Pro draft** or **Solo queue draft** on the start screen. The app reads `generated/stats-soloq-na1.json` (set `SOLOQ_PLATFORM=euw1` and so on when running `npm run dev` or `npm run build` to use another region). Without it, the Solo queue option is greyed out. See [docs/data.md](docs/data.md#source-2-riot-api-ranked-solo-queue-diamond).
 
 ## Publishing solo queue data (Firebase)
 
@@ -147,4 +186,4 @@ Never commit raw GRID data or anything it could be rebuilt from (event files, CS
 - `generated/stats.json` (counts only)
 - `generated/positions.json` (pooled positions, death spots, map coordinates and minute-by-minute sample paths)
 
-`generated/icons/` is also committed: it's Riot's public art, not GRID data. Everything else in `generated/` stays git-ignored. Run `npm run check-data` before pushing; it enforces this. See [CLAUDE.md](CLAUDE.md#-data-license-rules-most-important) and [docs/data.md](docs/data.md#what-may-be-committed).
+Also committed, because they're Riot data, not GRID data: `generated/icons/` (Riot's public art) and `generated/stats-soloq-{platform}.json` (aggregated solo queue counts, no players or match ids; the crawl in `generated/soloq/` stays local). Everything else in `generated/` stays git-ignored. Run `npm run check-data` before pushing; it enforces this. See [CLAUDE.md](CLAUDE.md#-data-license-rules-most-important) and [docs/data.md](docs/data.md#what-may-be-committed).

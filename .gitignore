@@ -19,6 +19,8 @@ generated/*
 !generated/stats.json
 !generated/positions.json
 !generated/icons/
+# Solo queue stats: aggregated Riot API counts, no players or match ids (owner's call 2026-12-18).
+!generated/stats-soloq-*.json
 # Team logos (team-logos/*.png) are committed. SOURCES.tsv maps GRID team ids/names, so it stays local.
 team-logos/SOURCES.tsv
 *.parquet

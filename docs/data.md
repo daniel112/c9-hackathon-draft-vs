@@ -16,7 +16,8 @@ The organizers confirmed on Discord that results which are transformed and aggre
 | GRID event files, `meta/*.csv` copies, databases | No | Raw data. |
 | `apps/booth/dist/` | No | Build output. It also contains `stats.json`; it's served only by the hosted app's container. |
 | `generated/icons/` | **Yes** | Riot's public Data Dragon and CommunityDragon art (champion squares, splash art, lane icons, minimap) and `ddragon.json`. Not GRID data, so the ruling isn't needed; covered by Riot's policies for free fan projects. About 24 MB. |
-| Solo queue files | No | Riot API match data, covered by Riot's policies, not this ruling. |
+| `generated/stats-soloq-{platform}.json` | **Yes** | Solo queue stats: aggregated counts from the Riot API (no players, match ids or per-game rows), not GRID data, so the ruling isn't needed. Committed so every clone's offline build has them (owner's call, 2026-12-18); the same data is public on the Firebase data site. |
+| `generated/soloq/` (the crawl) | No | Riot API match data, one record per game, and player ids. |
 
 Any new output must pass the same test and be added explicitly to `.gitignore`'s exceptions and to `ALLOWED` in [`scripts/check-no-data.sh`](../scripts/check-no-data.sh). Derived stats are committed and served by the hosted app's container; they are never uploaded anywhere else.
 

@@ -4,8 +4,8 @@
 #   docker build -t draft-vs .
 #   docker run --rm -p 8080:80 draft-vs        → http://localhost:8080
 #
-# Solo queue draft (optional): pass the published data site at build time, e.g.
-#   docker build --build-arg VITE_SOLOQ_URL=https://<project>-data.web.app -t draft-vs .
+# Solo queue stats for Pro draft lane matchups (optional): pass the published data site at build time, e.g.
+#   docker build --build-arg VITE_SOLOQ_URL=https://<project>-data.web.app/soloq/ -t draft-vs .
 #
 # The site is open (no password). It serves only the aggregated stats allowed in the repo, never raw
 # GRID data (see CLAUDE.md → Data license rules). Deploy: scripts/deploy-cloud-run.sh.
